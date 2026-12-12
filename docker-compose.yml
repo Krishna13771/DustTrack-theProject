@@ -142,7 +142,7 @@ services:
     volumes:
       - ollama-models:/root/.ollama
       # Same script as the Kubernetes initContainer (single source of truth).
-      - ./k8s/ollama/ensure-model.sh:/opt/dusttrack/ensure-model.sh:ro
+      - ./charts/dusttrack/files/ensure-model.sh:/opt/dusttrack/ensure-model.sh:ro
     ports:
       # Loopback only, for local debugging (curl http://127.0.0.1:11435/api/tags).
       # 11435, not 11434, so it never collides with an Ollama installed on Windows

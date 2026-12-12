@@ -26,3 +26,8 @@ github_environments         = ["eks-prod"] # add required reviewers to this GitH
 
 waf_rate_limit_per_5min = 2000
 monthly_budget_usd      = 250
+
+# GitOps: Argo CD deploys charts/dusttrack with values-prod.yaml from this branch
+enable_gitops          = true
+gitops_target_revision = "main"
+

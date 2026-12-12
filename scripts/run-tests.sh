@@ -5,7 +5,7 @@
 #   3. backend <-> AI integration    (both apps in one process, Ollama HTTP mocked)
 #   4. frontend production build     (compile check)
 #   5. Docker Compose config         (syntax + interpolation)
-#   6. Kubernetes manifests          (kustomize render, strict schema, cross-references)
+#   6. Helm chart                    (helm lint, render, strict schema, cross-references)
 # Live checks (model download, real inference, E2E) need the stack running:
 # see docs/LOCAL_SETUP.md.
 set -eu
@@ -29,11 +29,20 @@ echo "==> [4/6] Frontend build"
 docker build --target build -t dusttrack-frontend-build services/frontend
 echo "==> [5/6] Docker Compose configuration"
 docker compose config -q && echo "docker-compose.yml is valid"
-echo "==> [6/6] Kubernetes manifests (offline; never contacts a cluster)"
-if command -v kubectl >/dev/null 2>&1; then
-  kubectl kustomize k8s > "$OUT/rendered.yaml"
+echo "==> [6/6] Helm chart and Kubernetes manifests (offline; never contacts a cluster)"
+# Rendered exactly as Argo CD does (values-dev.yaml); the certificate and WAF ARNs, which Terraform
+# passes to Argo CD, are replaced by syntactically valid placeholders.
+HELM_ARGS="--namespace dusttrack -f charts/dusttrack/values-dev.yaml
+  --set-string ingress.certificateArn=arn:aws:acm:ap-south-1:000000000000:certificate/test
+  --set-string ingress.wafAclArn=arn:aws:wafv2:ap-south-1:000000000000:regional/webacl/test/test"
+# HELM_ARGS is split into words on purpose (POSIX sh has no arrays).
+# shellcheck disable=SC2086
+if command -v helm >/dev/null 2>&1; then
+  helm lint --strict charts/dusttrack $HELM_ARGS
+  helm template dusttrack charts/dusttrack $HELM_ARGS > "$OUT/rendered.yaml"
 else
-  MSYS_NO_PATHCONV=1 docker run --rm -v "$ROOT/k8s:/k8s:ro" registry.k8s.io/kustomize/kustomize:v5.5.0 build /k8s > "$OUT/rendered.yaml"
+  MSYS_NO_PATHCONV=1 docker run --rm -v "$ROOT:/repo:ro" -w /repo alpine/helm:3.18.0 lint --strict charts/dusttrack $HELM_ARGS
+  MSYS_NO_PATHCONV=1 docker run --rm -v "$ROOT:/repo:ro" -w /repo alpine/helm:3.18.0 template dusttrack charts/dusttrack $HELM_ARGS > "$OUT/rendered.yaml"
 fi
 # Custom resources (ExternalSecret, SecretStore) are validated against the
 # community CRD schema catalog.

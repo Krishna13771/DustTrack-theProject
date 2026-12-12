@@ -1,0 +1,15 @@
+# Environment: prod (EKS cluster dusttrack-prod; defined in infra/environments/prod, planned but not deployed).
+# Same chart as dev, different values. A release is promoted by copying the dev image tag here
+# (the image is reused from the dev ECR repositories: build once, promote the same scanned digest).
+aws:
+  accountId: "862994312911"
+  region: ap-south-1
+clusterName: dusttrack-prod
+secrets:
+  secretsManagerKey: dusttrack/prod/app
+image:
+  tag: sha-33e87f2
+changeCause: "promote sha-33e87f2 from dev"
+autoscaling:
+  frontend: { minReplicas: 3, maxReplicas: 9 }
+  aiService: { minReplicas: 3, maxReplicas: 6 }

@@ -1,0 +1,8 @@
+apiVersion: v2
+name: dusttrack
+description: DustTrack on Amazon EKS - frontend, backend, AI service and the Ollama inference runtime
+type: application
+version: 1.0.0          # chart version: bump when the templates change
+appVersion: "1.4.0"     # application release; the deployed image tag is values-<env>.yaml image.tag
+home: https://github.com/parth1234560/DustTrack-theProject
+keywords: [eks, gitops, argocd, fastapi, ollama]

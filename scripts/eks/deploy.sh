@@ -1,15 +1,20 @@
 #!/usr/bin/env bash
-# Deploy (or update) DustTrack on the cluster. Used by hand and by the CI/CD pipeline.
-#   IMAGE_TAG=1.0.0 scripts/eks/deploy.sh
+# Manual deploy of the Helm chart with kubectl, WITHOUT Argo CD.
+# Normally Argo CD deploys the app (GitOps: charts/dusttrack + values-<env>.yaml in Git). Use this only
+# when Argo CD is not installed, e.g. to test a chart change on a cluster built with enable_argocd = false.
+#   IMAGE_TAG=sha-abc1234 scripts/eks/deploy.sh      (default: the tag in values-<env>.yaml)
 # A changed image tag makes Kubernetes perform a rolling update of that Deployment.
 source "$(dirname "$0")/common.sh"
-need kubectl
+need kubectl helm
 load_outputs
-IMAGE_TAG="${IMAGE_TAG:-1.0.0}"
-export IMAGE_TAG CHANGE_CAUSE="${CHANGE_CAUSE:-deploy ${IMAGE_TAG} by $(whoami 2>/dev/null || echo unknown)}"
+if kubectl get application.argoproj.io dusttrack -n argocd >/dev/null 2>&1; then
+  die "Argo CD manages this app: change charts/dusttrack/values-${TF_ENV}.yaml in Git instead (or delete the Application first)"
+fi
+export IMAGE_TAG="${IMAGE_TAG:-}"
+export CHANGE_CAUSE="${CHANGE_CAUSE:-deploy ${IMAGE_TAG:-values file tag} by $(whoami 2>/dev/null || echo unknown)}"
 
 tmp="$(mktemp)"; trap 'rm -f "$tmp"' EXIT
-log "Render manifests (tag $IMAGE_TAG)"
+log "Render the Helm chart (tag ${IMAGE_TAG:-from values file})"
 "$(dirname "$0")/render.sh" > "$tmp"
 
 log "Apply"

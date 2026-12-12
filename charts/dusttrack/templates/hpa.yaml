@@ -10,13 +10,16 @@ apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
   name: frontend
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "dusttrack.labels" . | nindent 4 }}
 spec:
   scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: frontend }
-  minReplicas: 2
-  maxReplicas: 6
+  minReplicas: {{ .Values.autoscaling.frontend.minReplicas }}
+  maxReplicas: {{ .Values.autoscaling.frontend.maxReplicas }}
   metrics:
     - type: Resource
-      resource: { name: cpu, target: { type: Utilization, averageUtilization: 60 } }
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: {{ .Values.autoscaling.targetCPUUtilization }} } }
   behavior:
     scaleUp:
       stabilizationWindowSeconds: 0
@@ -29,13 +32,16 @@ apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
   name: ai-service
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "dusttrack.labels" . | nindent 4 }}
 spec:
   scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: ai-service }
-  minReplicas: 2
-  maxReplicas: 4
+  minReplicas: {{ .Values.autoscaling.aiService.minReplicas }}
+  maxReplicas: {{ .Values.autoscaling.aiService.maxReplicas }}
   metrics:
     - type: Resource
-      resource: { name: cpu, target: { type: Utilization, averageUtilization: 60 } }
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: {{ .Values.autoscaling.targetCPUUtilization }} } }
   behavior:
     scaleDown:
       stabilizationWindowSeconds: 120

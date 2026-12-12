@@ -1,6 +1,7 @@
 """Offline structural validation of the rendered Kubernetes manifests.
 
-    kubectl kustomize k8s > rendered.yaml          # offline, no cluster access
+    helm template dusttrack charts/dusttrack -n dusttrack -f charts/dusttrack/values-dev.yaml \
+      --set-string ingress.certificateArn=... --set-string ingress.wafAclArn=... > rendered.yaml   # offline
     python tests/k8s/validate_manifests.py rendered.yaml docker-compose.yml
 
 Checks the cross-references that schema validation cannot: selectors, ports,
@@ -138,12 +139,16 @@ def main(rendered_path, compose_path) -> int:
           fe_container.get("lifecycle", {}).get("preStop", {}).get("sleep", {}).get("seconds", 0) >= 10)
     check("ALB deregistration delay is set for fast, clean rollouts",
           "deregistration_delay.timeout_seconds" in annotations.get("alb.ingress.kubernetes.io/target-group-attributes", ""))
-    # The CI/CD role has the "edit" ClusterRole (+ External Secrets) in the namespace only.
-    # Anything else in the manifests would make the pipeline's "kubectl apply" fail.
-    ci_kinds = {"ConfigMap", "Deployment", "Service", "Ingress", "HorizontalPodAutoscaler", "NetworkPolicy",
-                "PodDisruptionBudget", "PersistentVolumeClaim", "ExternalSecret", "SecretStore"}
-    extra = sorted(set(by_kind) - ci_kinds)
-    check("every manifest kind can be applied by the CI/CD role (namespace 'edit')", not extra, f"not allowed: {extra}")
+    # Argo CD applies the chart inside the AppProject "dusttrack" (infra/eks/modules/gitops): no
+    # cluster-scoped objects and no quota, limit-range or RBAC objects. Anything else would fail to sync.
+    gitops_tf = open("infra/eks/modules/gitops/main.tf", encoding="utf-8").read()
+    blocked = {k for k in ("ResourceQuota", "LimitRange", "Role", "RoleBinding") if f'kind = "{k}"' in gitops_tf}
+    cluster_scoped = {"Namespace", "ClusterRole", "ClusterRoleBinding", "StorageClass", "CustomResourceDefinition",
+                      "PersistentVolume", "PriorityClass", "IngressClass", "ValidatingWebhookConfiguration",
+                      "MutatingWebhookConfiguration"}
+    extra = sorted(set(by_kind) & (blocked | cluster_scoped))
+    check("every manifest kind is allowed by the Argo CD AppProject (no cluster-scoped, quota or RBAC objects)",
+          not extra and len(blocked) == 4 and "clusterResourceWhitelist = []" in gitops_tf, f"not allowed: {extra}")
     platform_tf = open("infra/eks/modules/platform/main.tf", encoding="utf-8").read()
     check("namespace ResourceQuota and LimitRange are platform-owned (Terraform)",
           'resource "kubernetes_resource_quota_v1"' in platform_tf and 'resource "kubernetes_limit_range_v1"' in platform_tf)
@@ -244,8 +249,9 @@ def main(rendered_path, compose_path) -> int:
               for c in d["spec"]["template"]["spec"].get("initContainers", []) + d["spec"]["template"]["spec"]["containers"]}
     for app in ("frontend", "backend", "ai-service"):
         repo = {"ai-service": "dusttrack-ai"}.get(app, f"dusttrack-{app}")
-        check(f"{app}: ECR image placeholder", images[app].startswith("<AWS_ACCOUNT_ID>.dkr.ecr.<AWS_REGION>.amazonaws.com/"
-                                                                         f"{repo}:"))
+        check(f"{app}: private ECR image with an immutable release tag (sha-<commit> or x.y.z)",
+              re.fullmatch(rf"\d{{12}}\.dkr\.ecr\.[a-z0-9-]+\.amazonaws\.com/{repo}:(sha-[0-9a-f]{{7,40}}|\d+\.\d+\.\d+)", images[app]) is not None,
+              images[app])
     tag = images["ollama"].split(":")[-1]
     check("Ollama uses the official image with a pinned tag",
           images["ollama"].startswith("ollama/ollama:") and tag not in ("latest", "") and images["model-init"] == images["ollama"])

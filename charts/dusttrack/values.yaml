@@ -1,0 +1,35 @@
+# Defaults for the DustTrack chart. Environment values: values-dev.yaml (in Git, read by Argo CD).
+# Values that change when the platform is rebuilt (certificate and WAF ARNs) are NOT stored in
+# Git: Terraform passes them to the Argo CD Application as Helm parameters (infra/eks/modules/gitops).
+
+aws:
+  accountId: ""      # required: ECR registry account
+  region: ""         # required: ECR region and Secrets Manager region
+
+clusterName: ""      # required: the ALB is named <clusterName>-alb (dashboard and clean-up find it by name)
+
+image:
+  # Registry of the three application images; default <accountId>.dkr.ecr.<region>.amazonaws.com
+  registry: ""
+  # Immutable tag of the release (sha-<commit>). Written to values-<env>.yaml by the CI/CD pipeline;
+  # a new value is what makes Argo CD start a rolling update.
+  tag: ""
+
+# Recorded on each Deployment (kubernetes.io/change-cause) and shown by "kubectl rollout history".
+# Default: "deploy <image.tag>".
+changeCause: ""
+
+ollama:
+  image: ollama/ollama:0.40.21   # official image, not built by us
+
+ingress:
+  certificateArn: ""   # required: ACM certificate for HTTPS on the ALB
+  wafAclArn: ""        # required: AWS WAF web ACL attached to the ALB
+
+secrets:
+  secretsManagerKey: dusttrack/dev/app   # Secrets Manager secret synced by External Secrets
+
+autoscaling:
+  targetCPUUtilization: 60
+  frontend: { minReplicas: 2, maxReplicas: 6 }
+  aiService: { minReplicas: 2, maxReplicas: 4 }

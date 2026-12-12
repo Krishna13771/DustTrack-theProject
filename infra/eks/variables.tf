@@ -248,3 +248,45 @@ variable "monthly_budget_usd" {
     error_message = "monthly_budget_usd must be positive."
   }
 }
+
+# ---------------------------------------------------------------- GitOps (Argo CD)
+variable "enable_gitops" {
+  description = "Install Argo CD and let it deploy the application from Git (false: deploy with scripts/eks/deploy.sh)"
+  type        = bool
+  default     = true
+}
+
+variable "argocd_chart_version" {
+  description = "argo-cd Helm chart version (pinned; app version v3.6.6)"
+  type        = string
+  default     = "10.20.9"
+}
+
+variable "argocd_apps_chart_version" {
+  description = "argocd-apps Helm chart version (pinned)"
+  type        = string
+  default     = "2.0.10"
+}
+
+variable "gitops_repo_url" {
+  description = "Git repository Argo CD deploys from (must contain charts/dusttrack)"
+  type        = string
+  default     = "https://github.com/parth1234560/DustTrack-theProject.git"
+  validation {
+    condition     = can(regex("^https://", var.gitops_repo_url))
+    error_message = "gitops_repo_url must be an https:// Git URL."
+  }
+}
+
+variable "gitops_target_revision" {
+  description = "Branch Argo CD follows; the CI/CD pipeline commits release tags to it"
+  type        = string
+  default     = "dusttrack-eks-deployment"
+}
+
+variable "argocd_self_heal" {
+  description = "Argo CD reverts manual cluster changes. Off by default so 'kubectl rollout undo' (UC07 task 5) can be demonstrated; drift is still reported as OutOfSync"
+  type        = bool
+  default     = false
+}
+

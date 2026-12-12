@@ -13,6 +13,9 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: default-deny-ingress
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "dusttrack.labels" . | nindent 4 }}
 spec:
   podSelector: {}
   policyTypes: ["Ingress"]
@@ -22,6 +25,9 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: frontend-from-anywhere
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "dusttrack.labels" . | nindent 4 }}
 spec:
   podSelector:
     matchLabels: { app.kubernetes.io/name: frontend }
@@ -34,6 +40,9 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: backend-from-frontend
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "dusttrack.labels" . | nindent 4 }}
 spec:
   podSelector:
     matchLabels: { app.kubernetes.io/name: backend }
@@ -49,6 +58,9 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: ai-from-backend
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "dusttrack.labels" . | nindent 4 }}
 spec:
   podSelector:
     matchLabels: { app.kubernetes.io/name: ai-service }
@@ -65,6 +77,9 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: ollama-from-ai-only
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "dusttrack.labels" . | nindent 4 }}
 spec:
   podSelector:
     matchLabels: { app.kubernetes.io/name: ollama }
@@ -81,6 +96,9 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: default-deny-egress
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "dusttrack.labels" . | nindent 4 }}
 spec:
   podSelector: {}
   policyTypes: ["Egress"]
@@ -89,6 +107,9 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: allow-dns-egress
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "dusttrack.labels" . | nindent 4 }}
 spec:
   podSelector: {}
   policyTypes: ["Egress"]
@@ -106,6 +127,9 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: frontend-egress-to-backend
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "dusttrack.labels" . | nindent 4 }}
 spec:
   podSelector:
     matchLabels: { app.kubernetes.io/name: frontend }
@@ -121,6 +145,9 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: backend-egress-to-ai
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "dusttrack.labels" . | nindent 4 }}
 spec:
   podSelector:
     matchLabels: { app.kubernetes.io/name: backend }
@@ -136,6 +163,9 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: ai-egress-to-ollama
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "dusttrack.labels" . | nindent 4 }}
 spec:
   podSelector:
     matchLabels: { app.kubernetes.io/name: ai-service }
@@ -153,6 +183,9 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: ollama-egress-https-internet
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "dusttrack.labels" . | nindent 4 }}
 spec:
   podSelector:
     matchLabels: { app.kubernetes.io/name: ollama }
@@ -171,6 +204,9 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: backend-egress-https-cognito
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "dusttrack.labels" . | nindent 4 }}
 spec:
   podSelector:
     matchLabels: { app.kubernetes.io/name: backend }
@@ -188,6 +224,9 @@ apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
   name: load-generator-egress-to-frontend
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "dusttrack.labels" . | nindent 4 }}
 spec:
   podSelector:
     matchLabels: { app: load-generator }

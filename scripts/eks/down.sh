@@ -5,12 +5,15 @@
 # Order matters: the ALB and EBS volumes are created by Kubernetes controllers,
 # not by Terraform, so the app is removed first and the controllers delete them.
 source "$(dirname "$0")/common.sh"
-need terraform aws kubectl
+need terraform aws kubectl helm
 tf_init >/dev/null
 load_outputs
 
 read -r -p "Destroy the DustTrack EKS platform '$TF_ENV' ($CLUSTER_NAME) in $AWS_ACCOUNT_ID/$AWS_REGION? Type 'destroy': " answer
 [ "$answer" = "destroy" ] || die "aborted"
+
+log "Stop Argo CD from re-creating the app (delete its Application, keep the objects for the next step)"
+kubectl -n argocd delete application.argoproj.io dusttrack --cascade=orphan --ignore-not-found --timeout=2m || true
 
 log "Delete the application (Ingress -> ALB, PVCs -> EBS volumes and EFS access points)"
 tmp="$(mktemp)"; trap 'rm -f "$tmp"' EXIT

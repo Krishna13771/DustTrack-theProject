@@ -2,9 +2,13 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: backend
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    kubernetes.io/change-cause: {{ include "dusttrack.changeCause" . | quote }}
   labels:
     app.kubernetes.io/name: backend
     app.kubernetes.io/component: api
+    {{- include "dusttrack.labels" . | nindent 4 }}
 spec:
   replicas: 1          # SQLite on a RWO volume: single writer. Scale out only after moving to DynamoDB/RDS.
   strategy:
@@ -35,7 +39,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: backend
-          image: dusttrack-backend          # rewritten to the ECR image by kustomization.yaml
+          image: {{ include "dusttrack.image" (list . "backend") }}
           imagePullPolicy: Always   # re-checks the digest only; layers are cached
           ports:
             - { name: http, containerPort: 8000, protocol: TCP }
@@ -87,7 +91,10 @@ apiVersion: v1
 kind: Service
 metadata:
   name: backend
-  labels: { app.kubernetes.io/name: backend }
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: backend
+    {{- include "dusttrack.labels" . | nindent 4 }}
 spec:
   type: ClusterIP
   selector:

@@ -14,7 +14,7 @@
 #   monitoring  Container Insights log groups, CloudWatch dashboard, alarms -> SNS e-mail
 #   governance  CloudTrail audit trail (validated, KMS) and an AWS Budget with e-mail alerts
 #
-# The application itself (k8s/) is deployed by the CI/CD pipeline or scripts/eks/deploy.sh.
+# The application itself (charts/dusttrack) is deployed by Argo CD (module gitops) from Git.
 
 data "aws_caller_identity" "current" {}
 
@@ -157,6 +157,30 @@ module "platform" {
 
   # Helm releases need the node group and the core add-ons first.
   depends_on = [module.cluster]
+}
+
+# GitOps: Argo CD pulls charts/dusttrack from Git and deploys the application.
+module "gitops" {
+  source = "./modules/gitops"
+  count  = var.enable_gitops ? 1 : 0
+
+  argocd_chart_version      = var.argocd_chart_version
+  argocd_apps_chart_version = var.argocd_apps_chart_version
+  repo_url                  = var.gitops_repo_url
+  target_revision           = var.gitops_target_revision
+  chart_path                = "charts/dusttrack"
+  values_file               = "values-${var.environment}.yaml"
+  app_namespace             = var.app_namespace
+  self_heal                 = var.argocd_self_heal
+  # Rebuilt with the platform, so they come from Terraform, not from Git.
+  helm_parameters = {
+    "ingress.certificateArn" = module.tls.certificate_arn
+    "ingress.wafAclArn"      = module.waf.web_acl_arn
+    "clusterName"            = local.cluster_name
+  }
+
+  # Argo CD's first sync needs the load balancer controller and External Secrets (webhooks, CRDs).
+  depends_on = [module.platform]
 }
 
 module "monitoring" {

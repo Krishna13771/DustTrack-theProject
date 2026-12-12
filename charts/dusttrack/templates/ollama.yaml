@@ -13,9 +13,13 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: ollama
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    kubernetes.io/change-cause: {{ include "dusttrack.changeCause" . | quote }}
   labels:
     app.kubernetes.io/name: ollama
     app.kubernetes.io/component: inference
+    {{- include "dusttrack.labels" . | nindent 4 }}
 spec:
   replicas: 1                 # one pod per RWO model volume; see docs/EKS_DEPLOYMENT.md for scaling
   strategy:
@@ -28,6 +32,7 @@ spec:
       # Opt out of CloudWatch Application Signals auto-instrumentation: its injected
       # OpenTelemetry agent shadows the opentelemetry version FastAPI needs (ImportError).
       annotations:
+        checksum/ollama-scripts: {{ .Files.Get "files/ensure-model.sh" | sha256sum }}   # restart Ollama when the script changes
         instrumentation.opentelemetry.io/inject-python: "false"
         instrumentation.opentelemetry.io/inject-java: "false"
         instrumentation.opentelemetry.io/inject-nodejs: "false"
@@ -47,7 +52,7 @@ spec:
       #   dusttrack.io/workload: inference
       initContainers:
         - name: model-init
-          image: ollama/ollama:0.40.21
+          image: {{ .Values.ollama.image | quote }}
           imagePullPolicy: Always   # re-checks the digest only; layers are cached
           command: ["/bin/sh", "/opt/dusttrack/ensure-model.sh", "init"]
           env:
@@ -66,7 +71,7 @@ spec:
             capabilities: { drop: ["ALL"] }
       containers:
         - name: ollama
-          image: ollama/ollama:0.40.21
+          image: {{ .Values.ollama.image | quote }}
           imagePullPolicy: Always   # re-checks the digest only; layers are cached
           # Image default command: "ollama serve"
           ports:
@@ -113,5 +118,19 @@ spec:
             claimName: ollama-models
         - name: scripts
           configMap:
-            name: ollama-scripts      # generated from ollama/ensure-model.sh by kustomize
+            name: ollama-scripts      # files/ensure-model.sh (the same file Docker Compose mounts)
             defaultMode: 0555
+
+---
+# Model bootstrap script for the init container (files/ensure-model.sh).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ollama-scripts
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: ollama
+    {{- include "dusttrack.labels" . | nindent 4 }}
+data:
+  ensure-model.sh: |-
+{{ .Files.Get "files/ensure-model.sh" | indent 4 }}

@@ -2,9 +2,13 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: frontend
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    kubernetes.io/change-cause: {{ include "dusttrack.changeCause" . | quote }}
   labels:
     app.kubernetes.io/name: frontend
     app.kubernetes.io/component: web
+    {{- include "dusttrack.labels" . | nindent 4 }}
 spec:
   # replicas are owned by the HorizontalPodAutoscaler (hpa.yaml); not set here so
   # "kubectl apply" never resets a scaled-out Deployment.
@@ -53,7 +57,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: frontend
-          image: dusttrack-frontend         # rewritten to the ECR image by kustomization.yaml
+          image: {{ include "dusttrack.image" (list . "frontend") }}
           imagePullPolicy: Always   # re-checks the digest only; layers are cached
           ports:
             - { name: http, containerPort: 8080, protocol: TCP }
@@ -87,7 +91,10 @@ apiVersion: v1
 kind: Service
 metadata:
   name: frontend
-  labels: { app.kubernetes.io/name: frontend }
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: frontend
+    {{- include "dusttrack.labels" . | nindent 4 }}
 spec:
   type: ClusterIP
   selector:

@@ -152,45 +152,18 @@ resource "helm_release" "external_secrets" {
 
 # ---------------------------------------------------------------- CI/CD permissions
 # The GitHub Actions role is mapped (EKS access entry) to var.deployer_group.
-# That group may manage objects in the app namespace only - not cluster-wide.
-resource "kubernetes_role_binding_v1" "deployers_edit" {
+# GitOps: Argo CD applies the application, so CI only READS the app namespace (built-in
+# "view" ClusterRole, bound in this namespace only) to verify a release. It cannot change
+# workloads, read Secrets or touch anything outside the namespace.
+resource "kubernetes_role_binding_v1" "deployers_view" {
   metadata {
-    name      = "deployers-edit"
+    name      = "deployers-view"
     namespace = kubernetes_namespace_v1.app.metadata[0].name
   }
   role_ref {
     api_group = "rbac.authorization.k8s.io"
     kind      = "ClusterRole"
-    name      = "edit"
-  }
-  subject {
-    kind      = "Group"
-    name      = var.deployer_group
-    api_group = "rbac.authorization.k8s.io"
-  }
-}
-
-resource "kubernetes_role_v1" "deployers_external_secrets" {
-  metadata {
-    name      = "deployers-external-secrets"
-    namespace = kubernetes_namespace_v1.app.metadata[0].name
-  }
-  rule {
-    api_groups = ["external-secrets.io"]
-    resources  = ["externalsecrets", "secretstores"]
-    verbs      = ["get", "list", "watch", "create", "update", "patch", "delete"]
-  }
-}
-
-resource "kubernetes_role_binding_v1" "deployers_external_secrets" {
-  metadata {
-    name      = "deployers-external-secrets"
-    namespace = kubernetes_namespace_v1.app.metadata[0].name
-  }
-  role_ref {
-    api_group = "rbac.authorization.k8s.io"
-    kind      = "Role"
-    name      = kubernetes_role_v1.deployers_external_secrets.metadata[0].name
+    name      = "view"
   }
   subject {
     kind      = "Group"

@@ -27,3 +27,8 @@ github_environments         = ["eks-dev"]
 
 waf_rate_limit_per_5min = 2000
 monthly_budget_usd      = 50
+
+# GitOps: Argo CD deploys charts/dusttrack with values-dev.yaml from this branch
+enable_gitops          = true
+gitops_target_revision = "dusttrack-eks-deployment"
+

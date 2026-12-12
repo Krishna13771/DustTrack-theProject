@@ -1,48 +1,71 @@
-# Manual rollback with kubectl (Actions -> Rollback -> Run workflow).
+# GitOps rollback (Actions -> Rollback -> Run workflow): change the released image tag in Git;
+# Argo CD then rolls the application back with a normal rolling update.
+#   empty "tag" : revert the most recent release commit (back to the previous release)
+#   tag given   : release that tag (it must exist in ECR, e.g. sha-33e87f2)
+# For the UC07 kubectl demo, "kubectl rollout undo" works too (Argo CD self-heal is off; the app
+# then shows OutOfSync until Git and the cluster agree again).
 name: Rollback
 
 on:
   workflow_dispatch:
     inputs:
-      deployment:
-        description: Deployment to roll back
-        type: choice
-        options: [ai-service, backend, frontend]
-        default: ai-service
-      revision:
-        description: Revision number (empty = previous revision); see "kubectl rollout history"
+      tag:
+        description: Image tag to roll back to (empty = previous release)
         required: false
         default: ""
 
 permissions:
-  contents: read
+  contents: write
   id-token: write
 
 env:
   AWS_REGION: ap-south-1
   NAMESPACE: dusttrack
+  VALUES: charts/dusttrack/values-dev.yaml
+
+concurrency:
+  group: deploy-eks-dev
+  cancel-in-progress: false
 
 jobs:
   rollback:
     runs-on: ubuntu-latest
     environment: eks-dev
+    timeout-minutes: 30
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+          persist-credentials: true
+      - name: Change the released tag in Git
+        id: change
+        env:
+          WANTED: ${{ inputs.tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          CURRENT="$(sed -nE 's/^  tag: (.*)$/\1/p' "$VALUES")"
+          if [ -z "$WANTED" ]; then
+            LAST="$(git log -n1 --format=%H --grep '^release(dev): ' -- "$VALUES")"
+            [ -n "$LAST" ] || { echo "no release commit found"; exit 1; }
+            git revert --no-edit "$LAST"
+          else
+            [[ "$WANTED" =~ ^(sha-[0-9a-f]{7,40}|[0-9]+\.[0-9]+\.[0-9]+)$ ]] || { echo "invalid tag"; exit 1; }
+            sed -i -E "s/^  tag: .*/  tag: ${WANTED}/" "$VALUES"
+            sed -i -E "s/^changeCause: .*/changeCause: \"rollback to ${WANTED} by ${GITHUB_ACTOR}\"/" "$VALUES"
+            git commit -am "rollback(dev): ${CURRENT} -> ${WANTED}"
+          fi
+          TARGET="$(sed -nE 's/^  tag: (.*)$/\1/p' "$VALUES")"
+          echo "target=$TARGET" >> "$GITHUB_OUTPUT"
+          git push origin "HEAD:$GITHUB_REF_NAME"
+          echo "### Rollback ${CURRENT} -> ${TARGET} (commit \`$(git rev-parse --short HEAD)\`)" >> "$GITHUB_STEP_SUMMARY"
       - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
       - run: aws eks update-kubeconfig --name "${{ vars.EKS_CLUSTER_NAME }}" --region "$AWS_REGION"
-      - name: History before
-        run: kubectl -n "$NAMESPACE" rollout history "deployment/${{ inputs.deployment }}"
-      - name: Roll back
-        run: |
-          if [ -n "${{ inputs.revision }}" ]; then
-            kubectl -n "$NAMESPACE" rollout undo "deployment/${{ inputs.deployment }}" --to-revision="${{ inputs.revision }}"
-          else
-            kubectl -n "$NAMESPACE" rollout undo "deployment/${{ inputs.deployment }}"
-          fi
-          kubectl -n "$NAMESPACE" rollout status "deployment/${{ inputs.deployment }}" --timeout=10m
-      - name: History and image after
-        run: |
-          kubectl -n "$NAMESPACE" rollout history "deployment/${{ inputs.deployment }}"
-          kubectl -n "$NAMESPACE" get "deployment/${{ inputs.deployment }}" -o jsonpath='{.spec.template.spec.containers[0].image}{"\n"}'
+      - name: Wait for Argo CD to roll back
+        run: bash scripts/eks/wait-for-release.sh "${{ steps.change.outputs.target }}" 900
+      - name: History after
+        run: for d in frontend backend ai-service; do kubectl -n "$NAMESPACE" rollout history "deployment/$d" | tail -3; done
