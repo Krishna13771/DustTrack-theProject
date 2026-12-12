@@ -55,7 +55,7 @@ kubectl -n dusttrack describe hpa frontend    # events: "New size: 3; reason: cp
 kubectl top pods -n dusttrack                 # the CPU numbers the HPA sees (metrics-server)
 ```
 
-Scale-out needs CPU above 60 % of the pods' **requests** and adds up to 2 pods per 30 s; scale-in waits for a 120 s stabilisation window and then removes 1 pod per minute (`k8s/hpa.yaml`, short on purpose so it is visible in a demo). Generate load and
+Scale-out needs CPU above 60 % of the pods' **requests** and adds up to 2 pods per 30 s; scale-in waits for a 120 s stabilisation window and then removes 1 pod per minute (`charts/dusttrack/templates/hpa.yaml`, short on purpose so it is visible in a demo). Generate load and
 watch: `scripts/eks/evidence.sh hpa` (recorded run: 2 → 5 in about 1 minute, back to 2 in about 4 minutes,
 [evidence](evidence/08-hpa/2026-12-11-redeploy-hpa-scaling.txt)). Dashboard widget: *Running pods per workload (HPA scaling)*.
 

@@ -117,23 +117,22 @@ reported as 66/68 rather than as zero downtime.
 | 3 | Dashboard ALB widgets empty | `SEARCH` term was quoted, so it required the whole dimension value to equal the ALB name | unquoted name; `terraform apply` 0 added / 1 changed / 0 destroyed | all ALB widgets return data |
 | 4 | **Alarm e-mails never delivered** (also on the first build) | SNS topic encrypted with the AWS-managed `alias/aws/sns` key, which CloudWatch alarms cannot use: *"CloudWatch Alarms does not have authorization to access the SNS topic encryption key"* | topic uses the customer-managed key; key policy grants `cloudwatch.amazonaws.com` (same account) Decrypt/GenerateDataKey; apply 0 / 2 / 0 | SNS delivered 2, failed 0 |
 | 5 | Evidence files of the first build were overwritten by the redeploy run (same date in the file name) | file name had only the date | originals restored from git (byte-identical) as `*-first-build-*`; scripts now put the time in the file name | git shows pure renames |
-| 6 | The CI/CD deploy job would have been rejected by Kubernetes | the CI group `dusttrack-deployers` has `edit` in the namespace, which may not modify ResourceQuota/LimitRange, but both were in `k8s/guardrails.yaml` (`kubectl auth can-i` → *no*) | moved both into Terraform (`modules/platform`) and adopted the live objects with an `import` block: plan *2 to import, 0 to add, 0 to change, 0 to destroy*; validator now checks that every manifest kind is CI-applicable | `terraform plan` = no changes; `kubectl apply --dry-run=server` of all 34 objects as the CI group accepted |
+| 6 | The CI/CD deploy job would have been rejected by Kubernetes | the CI group `dusttrack-deployers` has `edit` in the namespace, which may not modify ResourceQuota/LimitRange, but both were in `charts/dusttrack/templates/pdb.yaml` (`kubectl auth can-i` → *no*) | moved both into Terraform (`modules/platform`) and adopted the live objects with an `import` block: plan *2 to import, 0 to add, 0 to change, 0 to destroy*; validator now checks that every manifest kind is CI-applicable | `terraform plan` = no changes; `kubectl apply --dry-run=server` of all 34 objects as the CI group accepted |
 | 7 | Build and deploy jobs skipped on GitHub | variables set on the `eks-dev` environment only; a job's `if:` is evaluated before its environment is loaded | set them as repository variables | the build jobs then ran (and hit problem 8) |
 | 8 | Build jobs failed: `AssumeRoleWithWebIdentity` denied | GitHub now puts owner and repository ids in the OIDC subject (`repo:owner@id/repo@id:...`, read from CloudTrail); the role trusted only `repo:owner/repo:...` | Terraform: trust only the id-pinned subjects (1 changed, 0 added, 0 destroyed; role not replaced) | re-run fully green, images `sha-33e87f2` live, E2E 23/23 |
+| 9 | Network dropped during `terraform apply` of the GitOps change (2026-12-12) | laptop DNS failures; Terraform could not upload state to S3, wrote `errored.tfstate` and left the state lock | compared `errored.tfstate` with the remote state (only the 4 RBAC objects already applied differed), `terraform force-unlock`, `terraform state push errored.tfstate` (S3 versioning keeps the old state), re-plan: 2 to add (Argo CD Helm releases), applied | Argo CD Synced/Healthy; first GitOps release run 49003775264 green; E2E 23/23 ([evidence](evidence/05-cicd/README.md)) |
 
 ## 7. Steps that remain manual
 
-1. **GitHub repository variables** (Settings → Secrets and variables → Actions → Variables), needed before the CI/CD deploy job can run:
+1. **GitHub repository variables** (Settings → Secrets and variables → Actions → Variables), needed before the CI/CD build and release jobs can run:
 
    | Variable | Value |
    | --- | --- |
    | `AWS_DEPLOY_ROLE_ARN` | `arn:aws:iam::862994312911:role/dusttrack-dev-github-actions` |
    | `EKS_CLUSTER_NAME` | `dusttrack-dev` |
-   | `ACM_CERTIFICATE_ARN` | `arn:aws:acm:ap-south-1:862994312911:certificate/fe23fd44-056e-4525-97fc-297731c67df1` |
-   | `WAF_ACL_ARN` | `arn:aws:wafv2:ap-south-1:862994312911:regional/webacl/dusttrack-dev-alb/f4561e4f-20cc-4238-ade6-16a5bbe60f3b` |
    | `EKS_DEPLOY_ENABLED` | `true` |
 
-   as **repository** variables (not only on the environment), plus the environment `eks-dev` (optionally with a required reviewer). The ACM and WAF ARNs change on every rebuild.
+   as **repository** variables (not only on the environment), plus the environment `eks-dev` (optionally with a required reviewer). Since the GitOps change (2026-12-12) the ACM and WAF ARNs are no longer GitHub variables: Terraform passes them to Argo CD.
 2. **Browser screenshots** of the application and the CloudWatch dashboard (taken by a person).
 
 ## 8. Cost
@@ -146,8 +145,9 @@ Estimate (not a bill): **≈ USD 0.48/hour ≈ USD 11.5/day** while running ([CO
 ```bash
 cp infra/eks/terraform.tfvars.example infra/eks/terraform.tfvars   # region, alarm e-mail, optional demo passwords
 scripts/eks/up.sh                                  # terraform init/plan/apply + kubeconfig            (~15 min)
-IMAGE_TAG=1.4.0 scripts/eks/push-images.sh         # build + push frontend, backend, ai                (~5 min)
-IMAGE_TAG=1.4.0 scripts/eks/deploy.sh              # apply manifests, wait for rollouts, print the URL (~10 min)
+# up.sh also installs Argo CD, which deploys the tag in charts/dusttrack/values-dev.yaml (GitOps, since 2026-12-12)
+IMAGE_TAG=$(sed -nE 's/^  tag: //p' charts/dusttrack/values-dev.yaml) scripts/eks/push-images.sh   # (~5 min)
+kubectl -n argocd get application dusttrack        # wait for Synced / Healthy (Ollama model download ~10 min)
 DUSTTRACK_INSPECTOR_PASSWORD=... DUSTTRACK_SUPERVISOR_PASSWORD=... \
   python tests/e2e/eks_cognito_e2e.py https://<alb-hostname> <photo.jpg>
 ROLLOUT_TO_TAG=<second tag in ECR> scripts/eks/evidence.sh all

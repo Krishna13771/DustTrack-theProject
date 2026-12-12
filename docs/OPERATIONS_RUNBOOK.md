@@ -28,14 +28,18 @@ kubectl -n dusttrack get events --sort-by=.lastTimestamp | tail -20
 
 ## 3. Failed deployment
 
-The pipeline rolls back by itself. By hand:
+The pipeline rolls back by itself (`git revert` of the release commit; Argo CD deploys the previous tag). By hand:
 
 ```bash
 kubectl -n dusttrack rollout status deployment/<name> --timeout=2m   # stuck?
 kubectl -n dusttrack get pods -l app.kubernetes.io/name=<name>        # ImagePullBackOff / CrashLoopBackOff on the new pods
 kubectl -n dusttrack rollout undo deployment/<name>                   # back to the previous ReplicaSet
 kubectl -n dusttrack rollout history deployment/<name>
+kubectl -n argocd get application dusttrack                          # OutOfSync after a manual undo (self-heal is off)
 ```
+
+To make the rollback permanent, revert the release commit in Git (or run the Rollback workflow); otherwise the next Argo CD sync
+returns to the version in Git.
 
 With `maxUnavailable: 0` the old pods keep serving while the new ones fail, so users are not affected (recorded:
 `evidence.sh failed-rollout`). ImagePullBackOff usually means the tag is not in ECR: `aws ecr describe-images --repository-name dusttrack-<svc>`.
@@ -68,8 +72,10 @@ With `maxUnavailable: 0` the old pods keep serving while the new ones fail, so u
 
 ## 7. Rollback procedure
 
-* **Application:** `kubectl -n dusttrack rollout undo deployment/<name>` (or `--to-revision=N` after `rollout history`), or run the
-  **Rollback** workflow in GitHub Actions (`.github/workflows/rollback.yml`).
+* **Application (GitOps):** run the **Rollback** workflow in GitHub Actions (`.github/workflows/rollback.yml`: reverts the last
+  `release(dev):` commit or pins an earlier `sha-` tag), or `git revert <release commit>` and push; Argo CD deploys it.
+  Immediate, outside Git: `kubectl -n dusttrack rollout undo deployment/<name>` (or `--to-revision=N`); Argo CD then shows
+  OutOfSync until Git is changed or the app is synced. Details: [GITOPS_ARGOCD.md](GITOPS_ARGOCD.md).
 * **Infrastructure:** revert the Terraform commit, `terraform plan`, review, `terraform apply`. State is versioned in S3, so a previous
   state version can be inspected (never edited by hand).
 

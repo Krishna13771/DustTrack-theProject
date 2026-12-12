@@ -95,20 +95,20 @@ Terraform, EKS, ECR, Kubernetes manifests, HPA, Ingress, CI/CD deployment, Secre
 
 ### D17. Model initialisation and Kubernetes preparation
 
-* **One script for both targets:** `k8s/ollama/ensure-model.sh` starts the server, waits for the API, runs `ollama show`, pulls only if missing (5 attempts with backoff), and verifies. In Compose it is the container's entrypoint (`serve` mode). On EKS it runs as an initContainer (`init` mode) on the same PVC before the main Ollama container starts.
+* **One script for both targets:** `charts/dusttrack/files/ensure-model.sh` starts the server, waits for the API, runs `ollama show`, pulls only if missing (5 attempts with backoff), and verifies. In Compose it is the container's entrypoint (`serve` mode). On EKS it runs as an initContainer (`init` mode) on the same PVC before the main Ollama container starts.
 * **Readiness means "model present",** not "container started": the Compose health check and the Kubernetes readiness probe both run `ollama show "$OLLAMA_MODEL"`; the AI service additionally exposes `/ready`.
-* **Kustomize, not Helm:** plain manifests with one `kustomization.yaml` (images, the script ConfigMap, namespace). `secrets.example.yaml`, `ingress.example.yaml` and `storageclasses.example.yaml` are examples kept out of the kustomization so placeholders are never applied by accident.
+* **Kustomize, not Helm** *(superseded on 2026-12-12 by D21: Helm chart deployed by Argo CD)*: plain manifests with one `kustomization.yaml` (images, the script ConfigMap, namespace). `secrets.example.yaml`, `ingress.example.yaml` and `storageclasses.example.yaml` are examples kept out of the kustomization so placeholders are never applied by accident.
 * **Storage:** models on an EBS gp3 RWO PVC (hence a single Ollama replica and the `Recreate` strategy); uploads on EFS RWX because backend and AI pods read and write the same photos; SQLite on gp3 RWO with one backend replica.
 * **At the time** the manifests were validated offline only; they were later deployed and verified on EKS (D18–D20, `docs/evidence/`).
 
 ### D18. EKS toolchain chosen against the UC07 rubric
 
 * **Terraform for all AWS resources** (rubric criterion 3: no console setup, modular, remote state, repeatable create and destroy). New stack `infra/eks`, separate state key in the existing S3 bucket; the legacy `infra/terraform` is untouched. The ECR repositories created earlier with the CLI are adopted with `import` blocks.
-* **Plain manifests + kubectl for the application, not a Helm chart.** UC07 asks for "Deployment, Service and Ingress manifests" and "rolling update and rollback with kubectl". Helm is used only where it is the standard installation method: the AWS Load Balancer Controller and External Secrets (installed by Terraform).
-* **GitHub Actions, not Argo CD.** Commit-triggered build/test/deploy with rollback satisfies criterion 4. Argo CD would add about 1.5 GB RAM next to Ollama and earns no additional marks here; the manifests could be handed to Argo CD later unchanged.
+* *(Superseded on 2026-12-12 by D21.)* **Plain manifests + kubectl for the application, not a Helm chart.** UC07 asks for "Deployment, Service and Ingress manifests" and "rolling update and rollback with kubectl". Helm is used only where it is the standard installation method: the AWS Load Balancer Controller and External Secrets (installed by Terraform).
+* *(Superseded on 2026-12-12 by D21; Argo CD needed ≈ 0.5 GiB requested memory in its slim setup, not 1.5 GB.)* **GitHub Actions, not Argo CD.** Commit-triggered build/test/deploy with rollback satisfies criterion 4. Argo CD would add about 1.5 GB RAM next to Ollama and earns no additional marks here; the manifests could be handed to Argo CD later unchanged.
 * **Module/provider versions:** the newest releases of the previous major versions (EKS module 20.37, VPC 5.21, IAM 5.60, AWS provider 5.100), whose inputs are stable and well documented; upgrading to the current majors is a separate change.
 * **TLS without a domain:** a self-signed certificate imported into ACM (encryption in transit; browser warning). Replace with an ACM-issued certificate when a domain exists.
-* **No AWS keys in CI:** GitHub OIDC role limited to this repository's deployment branches, ECR push and `eks:DescribeCluster`; inside the cluster it is bound to the `edit` role of the `dusttrack` namespace only.
+* **No AWS keys in CI:** GitHub OIDC role limited to this repository's deployment branches, ECR push and `eks:DescribeCluster`; inside the cluster it was bound to the `edit` role of the `dusttrack` namespace only (reduced to `view` in D21).
 * **HPA scope:** frontend and ai-service only; the backend (SQLite) and Ollama (RWO model volume) are deliberately single-replica, see UC07_SUBMISSION.md §2.
 
 ### D19. Amazon Cognito for sign-in on EKS
@@ -125,4 +125,23 @@ Terraform, EKS, ECR, Kubernetes manifests, HPA, Ingress, CI/CD deployment, Secre
 * **Measured** (Qwen2.5-VL-3B Q4_K_M, one request, in-cluster): 1,614 input tokens, of which **546 are text (8 s)** and **~1,070 come from the image (~80 s, vision encoder)**; output ~150 tokens. Ollama rescales every image to the same token budget: 448, 512 and 640 px photos all gave 1,614 input tokens and ~87 s.
 * **Changes:** `OLLAMA_NUM_THREAD=2` (Ollama uses physical cores only, i.e. 1 thread): output 3.8 → 5.2 tokens/s, input ~10 % faster; one photo went from ~140–170 s to **~116 s**. Photos are shrunk to 640 px before sending; this keeps requests small but does not change inference time.
 * **Not possible here:** larger CPUs (`c7i.2xlarge`) or a GPU node (`g4dn.xlarge`, seconds per photo) need a non-Free-Tier account. A smaller vision model would be faster but is not the verified model (D16).
+
+### D21. Helm chart + Argo CD (GitOps) for the application (2026-12-12)
+
+* **Why the change:** the pipeline used to push the application with `kubectl apply`, so CI held write access to the cluster.
+  With GitOps, Git is the single source of truth and the cluster pulls from it: the pipeline only builds images and commits the
+  new tag; Argo CD (free, open source, CNCF graduated) applies it. CI's Kubernetes rights dropped from `edit` to `view`.
+* **Helm chart in the application repository** (`charts/dusttrack`): the 13 former manifests became templates with no change to
+  selectors or pod specs (checked with a read-only `kubectl diff` before the switch: only labels and the Ollama script ConfigMap
+  name changed). Environment differences live in `values-dev.yaml` / `values-prod.yaml`; ARNs that Terraform creates are passed
+  by Terraform as Helm parameters, so nothing account-specific changes per rebuild in Git.
+* **Argo CD installed by Terraform** (`modules/gitops`, charts `argo-cd` 10.20.9 / app v3.6.6 and `argocd-apps` 2.0.10): one
+  Application, one AppProject (this repo, namespace `dusttrack`, no cluster-scoped kinds, no quota/limit/RBAC kinds), polling every
+  60 s (no inbound webhook into the cluster), UI not exposed (port-forward), Dex, notifications and ApplicationSet off to save memory.
+* **Self-heal off, on purpose:** UC07 asks for rollback with kubectl. With self-heal on, Argo CD would undo `kubectl rollout undo`
+  within seconds. Off, the undo works, Argo CD shows the drift (OutOfSync) and a sync returns to Git. The normal rollback is a
+  `git revert` (pipeline on failure, or the Rollback workflow).
+* **PVCs protected:** annotations `helm.sh/resource-policy: keep` and Argo CD `Delete=false,Prune=false`, so a sync or an
+  Application deletion never removes the model, database or photo volumes. No Application finalizer.
+* **Cost:** no new AWS resources; Argo CD runs on the existing two nodes (requests ≈ 225m CPU, 576 MiB).
 

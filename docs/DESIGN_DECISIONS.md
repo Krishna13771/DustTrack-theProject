@@ -2,14 +2,14 @@
 
 The architecture-level decisions behind the EKS deployment: what was chosen, what else was considered, and the trade-off accepted.
 Application-level decisions (AI provider, prompt, storage adapters, inference measurements) are in
-[DEVELOPMENT_DECISIONS.md](DEVELOPMENT_DECISIONS.md) (D1-D20). Architecture: [ARCHITECTURE.md](ARCHITECTURE.md).
+[DEVELOPMENT_DECISIONS.md](DEVELOPMENT_DECISIONS.md) (D1-D21). Architecture: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 | # | Decision | Alternatives considered | Why this one | Trade-off accepted |
 | --- | --- | --- | --- | --- |
 | P1 | **Amazon EKS** for the containers | EC2 + Docker Compose; ECS on Fargate | the brief asks for Kubernetes; self-healing, HPA, rolling updates, NetworkPolicies and portable manifests come built in | control-plane fee (USD 0.10/h) and more concepts than ECS |
 | P2 | **Managed node group** (EC2), not Fargate | Fargate profiles; self-managed nodes; Karpenter | DaemonSets (CloudWatch agent, Fluent Bit, CSI drivers) need nodes; Ollama needs 5+ GiB RAM and a persistent model volume; AWS patches the node AMI lifecycle | we size and pay for idle node capacity |
 | P3 | **2 × m7i-flex.large**, 2 AZs, max 3 | larger or GPU nodes | the account allows Free Tier instance types only; 8 GiB is the minimum for the model | CPU inference ~2-3 min per photo |
-| P4 | **Terraform** with 13 modules, remote S3 state, per-environment files | eksctl; CloudFormation; one flat file | the whole stack (VPC → cluster → controllers → monitoring) in one tool, reviewed with `plan`, destroyable with one command | Terraform must reach the cluster API for Helm/Kubernetes resources |
+| P4 | **Terraform** with 14 modules, remote S3 state, per-environment files | eksctl; CloudFormation; one flat file | the whole stack (VPC → cluster → controllers → monitoring) in one tool, reviewed with `plan`, destroyable with one command | Terraform must reach the cluster API for Helm/Kubernetes resources |
 | P5 | **S3 state with native locking** (`use_lockfile`), versioned, encrypted | DynamoDB lock table | Terraform ≥ 1.10 supports S3 locking; one resource fewer | requires Terraform ≥ 1.10 |
 | P6 | **dev deployed, prod defined** (`infra/environments/`) with the same modules | Terraform workspaces; a second deployed cluster | environment parity is proven by `plan` (prod: 160 to add, 3 NAT gateways, 3 AZs) without doubling the bill | prod is planned, not run |
 | P7 | **ECR shared by all environments** ("build once, promote") | one set of repositories per environment | the image digest that passed dev is exactly what prod runs; ECR names are account-wide | dev owns the repositories (`create_ecr_repositories`) |
@@ -26,3 +26,5 @@ Application-level decisions (AI provider, prompt, storage adapters, inference me
 | P18 | **Single NAT gateway** in dev | one per AZ (prod config) | saves ≈ USD 41/month | if AZ 1a fails, nodes in 1b lose outbound access |
 | P19 | **Add-on versions pinned** | `most_recent = true` | the same code installs the same versions; found during the audit when a new CoreDNS build changed the plan | versions must be bumped on purpose |
 | P20 | **Scoped Terraform role** (`infra/bootstrap`) | keep the admin user | least privilege for the identity that changes infrastructure | written and validated, not yet applied |
+| P21 | **GitOps: Helm chart deployed by Argo CD** (pull), CI only builds and commits the tag | CI runs `kubectl apply` (push, used until 2026-12-12); Flux CD; Kustomize | Git is the source of truth; CI keeps only `view` in the cluster; drift is visible; sync history and UI for the demo; Argo CD is free/open source | about 0.5 GiB more memory on the nodes; up to 60 s polling delay; Argo CD runs as single replicas (dev) |
+| P22 | **Argo CD self-heal off** | self-heal on | `kubectl rollout undo` (UC07) keeps working and is shown as drift; Git stays the normal rollback path | manual changes persist until the next sync |

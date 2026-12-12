@@ -18,10 +18,10 @@ For UC07 the platform team wants to evaluate Kubernetes on AWS:
 | Containerised microservices on EKS | 3 services + Ollama as 4 Deployments in namespace `dusttrack` |
 | Managed node group, created with IaC | Terraform, EKS 1.36, managed node group 2 × m7i-flex.large over 2 AZs |
 | Images in ECR | 3 repositories, immutable tags, scan on push |
-| Deployment, Service, Ingress | `k8s/`, ALB through the AWS Load Balancer Controller |
+| Deployment, Service, Ingress | Helm chart `charts/dusttrack/`, deployed by Argo CD (GitOps); ALB through the AWS Load Balancer Controller |
 | Self-healing | ReplicaSets, startup/readiness/liveness probes, PodDisruptionBudgets |
 | Scaling | HPA on frontend (2-6) and AI service (2-4) at 60 % CPU, metrics-server; node group can grow to 3 |
-| Rolling update and rollback | `RollingUpdate` (`maxSurge 1`, `maxUnavailable 0`) on stateless workloads; `kubectl rollout undo` |
+| Rolling update and rollback | `RollingUpdate` (`maxSurge 1`, `maxUnavailable 0`) on stateless workloads; release = Git commit synced by Argo CD; rollback = `git revert` or `kubectl rollout undo` |
 | Observability | CloudWatch Container Insights, dashboard, alarms → SNS e-mail |
 | Security | private nodes, WAF + TLS, IAM least privilege (OIDC, IRSA), Secrets Manager, KMS, NetworkPolicies |
 
@@ -47,7 +47,7 @@ It shows the dev environment as deployed on 2026-12-11: pod placement is the sch
 | Secrets | Secrets Manager `dusttrack/dev/app` (KMS) → External Secrets Operator → Kubernetes Secret | |
 | IAM | cluster role, node role, IRSA role per controller, GitHub OIDC role for CI/CD | global |
 | Observability | CloudWatch Container Insights (agent + Fluent Bit), dashboard, 8 alarms → SNS e-mail; CloudTrail; AWS Budget | regional |
-| Delivery | GitHub Actions → OIDC → ECR push → `kubectl apply` through the EKS API | outside AWS |
+| Delivery | GitHub Actions → OIDC → ECR push → release commit in Git; **Argo CD** (in the cluster, namespace `argocd`) pulls the Helm chart and applies it; CI checks the rollout read-only | GitHub + in-cluster |
 
 ## A3. Request flow
 
@@ -110,7 +110,7 @@ backend → Cognito (HTTPS) and ollama → model registry (HTTPS, first start on
 | --- | --- | --- |
 | Restart a crashed service | systemd/scripts per host | ReplicaSet + probes, automatic |
 | Run more copies under load | AMI + Auto Scaling group per service | HPA per Deployment, seconds |
-| Release without downtime, roll back | custom scripts / CodeDeploy | `RollingUpdate`, `kubectl rollout undo`, revision history |
+| Release without downtime, roll back | custom scripts / CodeDeploy | `RollingUpdate` via Argo CD (GitOps), `git revert` or `kubectl rollout undo`, revision and sync history |
 | Service discovery, internal load balancing | manual config / internal ALBs | Services + CoreDNS |
 | Isolate services from each other | security groups per instance | NetworkPolicies per pod |
 | Pack 4 services onto 2 machines | manual placement | scheduler with requests/limits |
@@ -131,7 +131,7 @@ for Kubernetes, and the manifests are portable.
 
 | Pillar | What DustTrack does | Accepted trade-off |
 | --- | --- | --- |
-| **Operational excellence** | Everything as code (Terraform 13 modules, Kustomize manifests, pipeline); one-command create/destroy; dev/prod environment files; recorded runbooks ([MONITORING_RUNBOOK](MONITORING_RUNBOOK.md), [OPERATIONS_RUNBOOK](OPERATIONS_RUNBOOK.md)); structured JSON logs; change-cause on every rollout | one environment deployed |
+| **Operational excellence** | Everything as code (Terraform 14 modules, Helm chart, Argo CD GitOps, pipeline); one-command create/destroy; dev/prod environment files; recorded runbooks ([MONITORING_RUNBOOK](MONITORING_RUNBOOK.md), [OPERATIONS_RUNBOOK](OPERATIONS_RUNBOOK.md)); structured JSON logs; change-cause on every rollout | one environment deployed |
 | **Security** | private nodes; WAF + TLS 1.2/1.3; Cognito; least-privilege IAM (OIDC, IRSA); Secrets Manager + KMS; default-deny NetworkPolicies; PSA; scans in CI ([SECURITY.md](SECURITY.md)) | public (IAM-authenticated) API endpoint for CI; Terraform still runs as an admin user until the bootstrap role is applied |
 | **Reliability** | 2 AZs; ≥ 2 replicas + PDBs for frontend and AI service; probes; self-healing; zero-loss rolling updates and rollbacks of the frontend (recorded); HPA; alarms | **backend and Ollama are single replicas** (SQLite single writer, RWO volumes) and one NAT gateway; not fully highly available |
 | **Performance efficiency** | HPA on CPU; async inspections (UI never waits for the model); 4-bit quantised model; requests/limits sized from measurements | CPU-only inference ~2-3 min per photo (no GPU allowed on the account) |
@@ -209,7 +209,7 @@ for Kubernetes, and the manifests are portable.
 
 ### Ollama (`ollama/ollama`, official image)
 
-Unmodified official image; its entrypoint is [k8s/ollama/ensure-model.sh](../k8s/ollama/ensure-model.sh) mounted read-only (Compose) or from a ConfigMap (EKS). The script starts the server, waits for the API, pulls the model only if `ollama show` does not find it, and verifies it. The health check (`ollama show "$OLLAMA_MODEL"`) gates the AI service.
+Unmodified official image; its entrypoint is [charts/dusttrack/files/ensure-model.sh](../charts/dusttrack/files/ensure-model.sh) mounted read-only (Compose) or from a ConfigMap (EKS). The script starts the server, waits for the API, pulls the model only if `ollama show` does not find it, and verifies it. The health check (`ollama show "$OLLAMA_MODEL"`) gates the AI service.
 
 ## B3. Inspection workflow and state machine
 
@@ -278,7 +278,7 @@ Worked examples (age 0, unit-tested): HIGH + ARTERIAL = **85 HIGH** · MEDIUM + 
 
 ## B7. Local vs AWS
 
-| Concern | Local (Docker Compose) | AWS (EKS, `infra/eks` + `k8s/`) |
+| Concern | Local (Docker Compose) | AWS (EKS, `infra/eks` + `charts/dusttrack/`) |
 | --- | --- | --- |
 | Containers | 4 services on Compose networks | Deployments + Services in namespace `dusttrack`; AI service and Ollama ClusterIP only; NetworkPolicies |
 | Entry point | Nginx on `localhost:8080` | HTTPS ALB Ingress with AWS WAF in front of the Nginx frontend |

@@ -93,7 +93,7 @@ The Bedrock, OpenRouter and mock providers were removed from the code; the confi
 
 ## 4. Model initialisation lifecycle
 
-One script, `k8s/ollama/ensure-model.sh`, runs inside the **official** image in both environments:
+One script, `charts/dusttrack/files/ensure-model.sh`, runs inside the **official** image in both environments:
 
 ```
 start "ollama serve"

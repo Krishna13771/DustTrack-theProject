@@ -44,7 +44,7 @@ docker compose up --build -d --wait
 
 What happens on the **first** start:
 
-1. `ollama` starts and runs `k8s/ollama/ensure-model.sh serve`: it waits for the Ollama API, sees that `qwen2.5vl:3b-q4_K_M` is not in the volume, **pulls it (~3.2 GB)**, verifies it, then keeps serving.
+1. `ollama` starts and runs `charts/dusttrack/files/ensure-model.sh serve`: it waits for the Ollama API, sees that `qwen2.5vl:3b-q4_K_M` is not in the volume, **pulls it (~3.2 GB)**, verifies it, then keeps serving.
 2. The `ollama` health check (`ollama show qwen2.5vl:3b-q4_K_M`) only passes once the model is present. `--wait` and `depends_on: service_healthy` hold `ai-service`, then `backend`, then `frontend` until then. Allow up to 60 minutes on a slow connection.
 3. Follow the download: `docker compose logs -f ollama`.
 
@@ -189,6 +189,6 @@ None of the automated suites need Ollama: the Ollama HTTP API is mocked (`httpx.
 | `FAILED · OLLAMA_ERROR` with "requires more system memory" | Give Docker more memory (`.wslconfig`) or raise `OLLAMA_MEMORY` |
 | `FAILED · OLLAMA_TIMEOUT` | CPU too slow for very large photos: raise `OLLAMA_TIMEOUT_SECONDS`, `OLLAMA_TOTAL_DEADLINE_SECONDS` and `AI_SERVICE_TIMEOUT_SECONDS` together |
 | `port is already allocated` on 8080 or 11435 | Set `FRONTEND_PORT` / `OLLAMA_DEBUG_PORT` in `.env` |
-| `ensure-model.sh` fails with `\r` / "not found" errors | The script has CRLF line endings. `.gitattributes` keeps it LF on new checkouts; for an existing one, save `k8s/ollama/ensure-model.sh` with LF line endings (VS Code status bar: CRLF → LF) |
+| `ensure-model.sh` fails with `\r` / "not found" errors | The script has CRLF line endings. `.gitattributes` keeps it LF on new checkouts; for an existing one, save `charts/dusttrack/files/ensure-model.sh` with LF line endings (VS Code status bar: CRLF → LF) |
 | Signed out after `docker compose up` | Set a fixed `AUTH_SECRET` in `.env` |
 | Want a clean slate | `docker compose down -v` (also deletes the model) |

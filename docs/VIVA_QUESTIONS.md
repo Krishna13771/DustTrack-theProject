@@ -57,7 +57,7 @@ outage in that AZ stops outbound traffic. For production: one per AZ (`single_na
 **13. What do your NetworkPolicies enforce?**
 Default deny ingress and egress for the namespace, then only: ALB → frontend, frontend → backend, backend → AI service, AI service → Ollama,
 DNS to CoreDNS, backend → Cognito (HTTPS), Ollama → internet (model download), and the HPA demo's load generator → frontend.
-Nothing else can talk to Ollama (`k8s/networkpolicies.yaml`, 13 policies).
+Nothing else can talk to Ollama (`charts/dusttrack/templates/networkpolicies.yaml`, 13 policies).
 
 ## Scaling, probes and rollouts
 
@@ -80,8 +80,9 @@ Service endpoints but not restarted. Liveness: if failing, the kubelet restarts 
 Kubernetes creates one extra new pod, waits until it is Ready, then removes one old pod, and repeats. Capacity never drops below the desired count.
 
 **19. How do you roll back?**
-`kubectl rollout undo deployment/<name>` scales the previous ReplicaSet back up (rolling). The pipeline does this automatically if
-rollout status or the smoke test fails. Recorded: `evidence/09-rolling-update/` and `evidence/10-rollback/`.
+`kubectl rollout undo deployment/<name>` scales the previous ReplicaSet back up (rolling); Argo CD then shows the app as
+OutOfSync (Q65). The GitOps way is `git revert` of the release commit, which Argo CD deploys; the pipeline does that automatically if
+the rollout or the smoke test fails. Recorded: `evidence/09-rolling-update/` and `evidence/10-rollback/`.
 
 **20. What happens if you deploy an image tag that does not exist?**
 New pods get ImagePullBackOff and never become Ready, so with `maxUnavailable: 0` no old pod is removed: users are unaffected. Then
@@ -137,7 +138,7 @@ State maps code to real resources. Remote (S3, encrypted, versioned) so it is sh
 cannot corrupt it.
 
 **32. How are modules structured?**
-13 modules with inputs/outputs (network, ecr, cicd, kms, cognito, secrets, cluster, storage, tls, waf, platform, monitoring, governance).
+14 modules with inputs/outputs (network, ecr, cicd, kms, cognito, secrets, cluster, storage, tls, waf, platform, gitops, monitoring, governance).
 Outputs flow between modules, for example `network.private_subnet_ids` → `cluster`.
 
 **33. What does `terraform plan` guarantee?**
@@ -171,7 +172,7 @@ External Secrets). ECS would be simpler for a small team but is AWS-specific.
 
 **40. What did you personally do?**
 Everything on the branch `dusttrack-eks-deployment` (all 45 commits, mine): the three services and their tests, Dockerfiles,
-Kubernetes manifests, the 13 Terraform modules and the environment/bootstrap configuration, the CI/CD workflows, security controls,
+Kubernetes manifests, the 14 Terraform modules and the environment/bootstrap configuration, the CI/CD workflows, security controls,
 monitoring, scripts, the live deployments and the recorded evidence. The earlier serverless prototype on `main` (Lambda backend,
 first frontend demo) had commits from two teammates; it was retired (DEVELOPMENT_DECISIONS D1) and none of it runs on EKS.
 
@@ -183,14 +184,16 @@ only this repository, the branches `dusttrack-eks-deployment` and `main`, and th
 `dusttrack-dev-github-actions`. The credentials expire after about an hour; nothing is stored in GitHub.
 
 **42. What can the pipeline do inside the cluster, and how did you check it?**
-An EKS access entry maps its role to the group `dusttrack-deployers`, which has the `edit` role in namespace `dusttrack` only.
-I checked it with `kubectl auth can-i ... --as-group=dusttrack-deployers` and a `kubectl apply --dry-run=server` of the full rendered
-manifest as that group. That check found that the CI role could not apply the ResourceQuota and LimitRange, so they moved into
-Terraform: the pipeline should never be able to raise its own limits. A test now fails if a manifest needs more than `edit`.
+An EKS access entry maps its role to the group `dusttrack-deployers`, which since the move to GitOps has only the **`view`** role
+in namespace `dusttrack`: it can watch rollouts, nothing else (no changes, no secrets, no Argo CD objects). Checked with
+`kubectl auth can-i ... --as-group=dusttrack-deployers` (get/list yes, patch/create/delete no). Before GitOps it had `edit`; a
+server-side dry-run then showed it could not apply the ResourceQuota and LimitRange, so they moved into Terraform: the pipeline
+should never be able to raise its own limits. Today a test fails if the chart contains a kind the Argo CD AppProject would reject.
 
 **43. What happens if a deployment from the pipeline is bad?**
-`kubectl rollout status` waits up to 10 minutes per Deployment, then a smoke test calls `/healthz` and `/api/health` through the ALB.
-If either fails, the job runs `kubectl rollout undo` on backend, ai-service and frontend. Frontend and ai-service use
+After the release commit, CI waits (up to 15 minutes) until Argo CD has rolled the new image out to backend, ai-service and frontend
+(`kubectl rollout status`), then a smoke test calls `/healthz` and `/api/health` through the ALB. If either fails, the job
+`git revert`s the release commit and Argo CD deploys the previous tag. Frontend and ai-service use
 `maxUnavailable: 0`, so their old pods are never removed before new ones are ready and users keep being served (recorded: failed
 deploy with a missing image tag, `evidence/10-rollback`). The backend uses `Recreate` (its SQLite volume can attach to one pod only),
 so a backend change has a short API gap. There is also a manual `rollback.yml` workflow.
@@ -283,3 +286,53 @@ API, changed the trust in Terraform to the id-pinned subjects only (plan: 1 chan
 the pipeline: every job green, then the E2E test passed 23/23. The ids are also safer: a new repository with the same name would
 have different ids and could not use the role.
 
+## GitOps with Argo CD (added 2026-12-12)
+
+**60. Is your deployment push-based or pull-based?**
+Pull-based (GitOps) for the application. GitHub Actions builds, scans and pushes the images, then only commits the new tag to
+`charts/dusttrack/values-dev.yaml`. Argo CD runs inside the cluster, checks Git every 60 seconds, renders the Helm chart and applies
+the difference. Infrastructure is still applied by an operator with Terraform after reading the plan. Until 2026-12-12 the pipeline
+pushed with `kubectl apply` (run 48939842573); the first GitOps release was run 49003775264.
+
+**61. Why Argo CD, and why not keep `kubectl apply` in CI?**
+Git becomes the single source of truth: what runs is what is in the repository, every release is a commit, and rollback is a revert.
+CI no longer needs write access to the cluster (only `view`). Argo CD shows drift, history and health in a UI. It is free, open
+source and a CNCF graduated project. Flux CD would also work; Argo CD has the UI that helps in the demo.
+
+**62. Why a Helm chart instead of plain manifests or Kustomize?**
+One package for the whole application with per-environment values (`values-dev.yaml`, `values-prod.yaml`: account, cluster name,
+image tag, HPA limits), `required` checks for missing values, and native support in Argo CD. Values that Terraform creates and that
+change on every rebuild (certificate and WAF ARNs) are passed by Terraform as Helm parameters, so Git never holds them.
+
+**63. How is Argo CD itself installed, and how is it restricted?**
+By Terraform (`infra/eks/modules/gitops`) with the official `argo-cd` and `argocd-apps` Helm charts at pinned versions. Its AppProject
+`dusttrack` allows one source repository and one destination namespace, no cluster-scoped objects, and blocks ResourceQuota,
+LimitRange, Role and RoleBinding. The UI is not exposed (ClusterIP, reached with `kubectl port-forward`), anonymous access and
+web-terminal exec are disabled, and unused parts (Dex, notifications, ApplicationSet) are off to save memory.
+
+**64. How does CI know that Argo CD has finished deploying?**
+`scripts/eks/wait-for-release.sh` polls the Deployments (read-only) until backend, ai-service and frontend all use the new tag, then
+runs `kubectl rollout status`. Only then the smoke test runs. CI never needs Argo CD's API.
+
+**65. Self-heal is off. Why, and what happens after `kubectl rollout undo`?**
+UC07 asks for rollback with kubectl. With self-heal on, Argo CD would revert my kubectl change within seconds. With it off, the undo
+works (recorded: 86/86 requests OK), Argo CD marks the app OutOfSync and shows the drifted Deployment, and a sync returns to the
+version in Git (103/103 OK). In production I would turn self-heal on and roll back only with Git.
+
+**66. How do you roll back in GitOps?**
+Revert the release commit (`git revert`), or run the Rollback workflow, which does exactly that or pins an earlier `sha-` tag. Argo CD
+deploys the older tag with a normal rolling update. Images are immutable in ECR, so an old tag is still the same bytes.
+
+**67. Why polling every 60 seconds and not a webhook?**
+A webhook needs an endpoint reachable from GitHub, so the Argo CD server would have to be public. Polling keeps it private. The cost
+is up to one minute of delay, which CI absorbs by waiting for the rollout.
+
+**68. Could Argo CD delete your data volumes?**
+No. Pruning is on for normal objects, but the PVCs carry `helm.sh/resource-policy: keep` and Argo CD `Delete=false,Prune=false`, and the
+Application has no deletion finalizer, so removing the Application or a sync never deletes the model, database or photo volumes.
+
+**69. Anything go wrong while installing Argo CD?**
+The network dropped in the middle of `terraform apply`. Terraform could not upload the new state and left `errored.tfstate` and a
+lock. I compared it with the remote state: the only difference was the 4 RBAC changes that had already been applied. I removed the
+stale lock with `terraform force-unlock`, uploaded the saved state with `terraform state push` (S3 versioning kept the older one),
+and the next plan showed only the two Helm releases still missing, which I applied. Nothing was recreated.

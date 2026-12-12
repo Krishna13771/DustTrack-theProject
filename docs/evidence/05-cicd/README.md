@@ -9,8 +9,9 @@
 | 2026-12-11 19:29 | [Infrastructure 48858789103](https://github.com/parth1234560/DustTrack-theProject/actions/runs/48858789103) | `4b671b7` | Terraform fmt, validate, Checkov ✅ |
 | 2026-12-12 06:07 | CI/CD [48939842573](https://github.com/parth1234560/DustTrack-theProject/actions/runs/48939842573) attempt 1 | `33e87f2` | Test ✅ · Terraform ✅ · Security ✅ · **Build ❌ at AWS sign-in** (`AssumeRoleWithWebIdentity` denied) · Deploy skipped |
 | 2026-12-12 06:33 | CI/CD [48939842573](https://github.com/parth1234560/DustTrack-theProject/actions/runs/48939842573) attempt 2 (re-run after the trust fix) | `33e87f2` | **all jobs ✅**: Test · Terraform · Security · Build, Trivy, SBOM, push ×3 · Rolling deploy · Rollouts · Smoke test · rollback step skipped (not needed) |
+| 2026-12-12 17:26 | CI/CD [49003775264](https://github.com/parth1234560/DustTrack-theProject/actions/runs/49003775264) (first GitOps release) | `12a54cd` | **all jobs ✅**: Test · Terraform · Security · Build, Trivy, SBOM, push ×3 · Release: commit `4d9a585 release(dev): sha-12a54cd` · Argo CD sync · wait for the new image + rollouts · smoke test · revert step skipped (not needed) |
 
-## Deploy permissions, checked before the first pipeline deploy
+## Deploy permissions, checked before the first pipeline deploy (push model, replaced by GitOps on 2026-12-12)
 
 The pipeline deploys as the IAM role `dusttrack-dev-github-actions`, mapped to the Kubernetes group `dusttrack-deployers`
 (`edit` in namespace `dusttrack` only). Checked on the live cluster on 2026-12-11:
@@ -53,3 +54,33 @@ Images deployed by CI (immutable tag `sha-33e87f2`):
 
 Not yet shown in CI: the automatic rollback path (the smoke test passed, so the step was correctly skipped). The same
 `kubectl rollout undo` is recorded by hand in [10-rollback](../10-rollback/2026-12-11-redeploy-failed-deploy-rollback.txt).
+
+## GitOps with Argo CD (2026-12-12)
+
+The pipeline no longer applies the application. It commits the new image tag to `charts/dusttrack/values-dev.yaml`; Argo CD
+(installed by Terraform, `infra/eks/modules/gitops`) pulls the Helm chart from Git and deploys it. How it works:
+[GITOPS_ARGOCD.md](../../GITOPS_ARGOCD.md).
+
+**Result.** Run 49003775264 (commit `12a54cd`, 17:26-17:30 UTC): every job green; the bot commit `4d9a585 release(dev): sha-12a54cd`
+was synced by Argo CD (sync history id 0 at 17:29:38Z, all 33 resources Synced, app Healthy); CI saw the new tag on backend,
+ai-service and frontend, waited for the rollouts and passed the smoke test. End-to-end test afterwards: 23/23. HTTPS `/healthz` and
+`/api/health` 200; both ALB targets healthy.
+
+**CI is read-only in the cluster now.** The group `dusttrack-deployers` was moved from `edit` to `view` in namespace `dusttrack`.
+`kubectl auth can-i ... --as-group=dusttrack-deployers`: get deployments **yes**, list pods **yes**; patch/create deployments **no**,
+delete pods **no**, get secrets **no**, patch ingresses **no**, get Argo CD applications **no**.
+
+**State recovery during the Argo CD install.** The laptop's network dropped (DNS failures) in the middle of `terraform apply`. The
+RBAC changes had been applied, Argo CD not yet; Terraform could not upload the new state, wrote `errored.tfstate` and left its lock.
+The saved file was compared with the remote state: the only managed difference was the 4 RBAC objects already changed. Then
+`terraform force-unlock` (stale lock) and `terraform state push errored.tfstate` (S3 versioning keeps the previous state); the next
+plan showed only the 2 missing Helm releases (*2 to add, 0 to change, 0 to destroy*), which were applied. Nothing was recreated and
+the application stayed up.
+
+| File | Contents |
+| --- | --- |
+| [2026-12-12-gitops-argocd.txt](2026-12-12-gitops-argocd.txt) | Helm releases and Argo CD pods, AppProject and Application settings, managed resources, sync history, the release commit, the pipeline run, CI permission checks, node capacity |
+| [2026-12-12-gitops-e2e.txt](2026-12-12-gitops-e2e.txt) | end-to-end test after the GitOps release (23/23 PASS) |
+| [../09-rolling-update/2026-12-12-gitops-kubectl-undo-and-resync.txt](../09-rolling-update/2026-12-12-gitops-kubectl-undo-and-resync.txt) | `kubectl rollout undo` under Argo CD (86/86 OK), OutOfSync shown, sync back to Git (103/103 OK) |
+
+Still not shown in CI: the automatic rollback (`git revert`), because the release succeeded.

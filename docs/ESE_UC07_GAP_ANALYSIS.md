@@ -35,8 +35,8 @@ cluster ([LIVE_DEPLOYMENT_REPORT.md](LIVE_DEPLOYMENT_REPORT.md)):
 | --- | --- | --- | --- |
 | 1 | EKS + managed node group with Terraform | `infra/eks/modules/cluster` (terraform-aws-modules/eks, node group `general`) | ✅ (live 2026-12-11) |
 | 2 | Images pushed to ECR | `infra/eks/modules/ecr`, `scripts/eks/push-images.sh`, CI `build` job | ✅ |
-| 3 | Deployment, Service, Ingress manifests | `k8s/*.yaml` (Kustomize) | ✅ |
-| 4 | HPA + readiness/liveness probes | `k8s/hpa.yaml`; startup/readiness/liveness in every Deployment | ✅ HPA 2 → 5 → 2 recorded |
+| 3 | Deployment, Service, Ingress manifests | `charts/dusttrack/templates/*.yaml` (Helm chart) | ✅ |
+| 4 | HPA + readiness/liveness probes | `charts/dusttrack/templates/hpa.yaml`; startup/readiness/liveness in every Deployment | ✅ HPA 2 → 5 → 2 recorded |
 | 5 | Rolling update and rollback with kubectl | `scripts/eks/evidence.sh rollout`, `scripts/eks/demo.sh` | ✅ 32/32 and 23/23 requests OK |
 
 Mandatory services (EKS, ECR, EC2 node group, VPC, IAM, ELB, Container Insights): all provisioned by Terraform and used ✅.
@@ -49,7 +49,7 @@ Deliverables (manifests, setup script `scripts/eks/up.sh`, HPA evidence, rollout
 | Problem statement, requirements | §1 of the submission | `docs/UC07_SUBMISSION.md` | none | none | - | review | ✅ |
 | Diagram with AZs, subnets, data flow | Mermaid in submission + README | `docs/UC07_SUBMISSION.md §2`, `README.md` | README diagram had no AZs/subnets; no single diagram with every component (OIDC, SNS, Secrets Manager, CloudWatch) | full diagram with 2 AZs, public/private subnets, CIDRs and all services | High | renders on GitHub | ✅ added: [evidence/01-architecture](evidence/01-architecture/architecture.md) |
 | Well-Architected mapping | 6 pillars | `docs/UC07_SUBMISSION.md §3` | none | repeated in the rubric map | Low | review | ✅ |
-| HA / scaling justified | decisions table D1-D20 | `docs/DEVELOPMENT_DECISIONS.md` | none | none | - | review | ✅ |
+| HA / scaling justified | decisions table D1-D21 | `docs/DEVELOPMENT_DECISIONS.md` | none | none | - | review | ✅ |
 
 ## B. Correct implementation of AWS services (12)
 
@@ -57,20 +57,20 @@ Deliverables (manifests, setup script `scripts/eks/up.sh`, HPA evidence, rollout
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | VPC, 2 AZs, public/private subnets, NAT | terraform-aws-modules/vpc | `modules/network` | single NAT (cost trade-off, documented) | none | - | plan + `ese-demo.sh` | ✅ |
 | Nodes in private subnets, SGs | EKS module SGs + metrics-server 10251 rule; EFS SG allows NFS from node SG only | `modules/cluster`, `modules/storage` | none | none | - | plan | ✅ |
-| ALB Ingress, HTTPS, WAF | LB controller (Helm), Ingress annotations | `modules/platform`, `k8s/ingress.yaml` | ALB name random (`k8s-…`), so CloudWatch could not show ALB metrics | fixed name `<cluster>-alb` | Medium | `evidence.sh targets` | 🟡 → re-verify live |
+| ALB Ingress, HTTPS, WAF | LB controller (Helm), Ingress annotations | `modules/platform`, `charts/dusttrack/templates/ingress.yaml` | ALB name random (`k8s-…`), so CloudWatch could not show ALB metrics | fixed name `<cluster>-alb` | Medium | `evidence.sh targets` | 🟡 → re-verify live |
 | ALB target health evidence | none recorded | - | ❌ no recorded target health | `evidence.sh targets` (AWS API target health + WAF association) | High | live run | ❌ → added |
 | End-to-end app on EKS | Cognito login → upload → AI → review | live test 2026-12-11 | must be re-run on the rebuild | live E2E | Critical | live run | ✅ previous / 🟡 rebuild |
-| EFS / EBS storage | EFS CSI (RWX uploads), EBS CSI gp3 (RWO) | `k8s/backend-pvc.yaml`, `k8s/ollama-pvc.yaml` | none | none | - | PVC Bound + upload works | ✅ previous |
+| EFS / EBS storage | EFS CSI (RWX uploads), EBS CSI gp3 (RWO) | `charts/dusttrack/templates/storage.yaml`, `charts/dusttrack/templates/ollama-storage.yaml` | none | none | - | PVC Bound + upload works | ✅ previous |
 
 ## C. Infrastructure as Code and automation (10)
 
 | Item | Existing | Where | Gap | Improvement | Priority | Verify by | Status |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Terraform, 13 modules | network … governance | `infra/eks/` | none | none | - | `terraform validate` | ✅ |
+| Terraform, 14 modules | network … governance | `infra/eks/` | none | none | - | `terraform validate` | ✅ |
 | Parameterised | 24 root variables | `infra/eks/variables.tf` | only 1 validation (`az_count`) | validation on environment, region, CIDRs, K8s version, node sizes (cost guard-rail ≤ 6), disk, WAF limit, e-mail, budget | Medium | `terraform validate` | ✅ added |
 | Remote state + locking | S3 backend, `encrypt = true`, `use_lockfile = true`; bucket versioning Enabled | `infra/eks/versions.tf` | none | none | - | `get-bucket-versioning` | ✅ |
 | Repeatable create/destroy | `up.sh`, `down.sh` (deletes app first, then destroy, leftover check) | `scripts/eks/` | `down.sh` looked only for `k8s-*` ALB names | also matches the fixed name; evidence into `13-cleanup/` | Medium | destroyed 152 → planned 152 | ✅ |
-| Environment parity | same images and manifests locally (Compose) and on EKS; `environment` variable | `docker-compose.yml`, `k8s/` | single environment only | documented | Low | - | 🟠 (one env by design) |
+| Environment parity | same images and manifests locally (Compose) and on EKS; `environment` variable | `docker-compose.yml`, `charts/dusttrack/` | single environment only | documented | Low | - | 🟠 (one env by design) |
 
 ## D. CI/CD and deployment strategy (10)
 
@@ -78,7 +78,7 @@ Deliverables (manifests, setup script `scripts/eks/up.sh`, HPA evidence, rollout
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Build → test → scan → push → deploy → smoke → auto-rollback | 4 jobs, OIDC, SHAs pinned, concurrency group, environment `eks-dev` | `.github/workflows/pipeline.yml` | no SBOM; no deployment summary | CycloneDX SBOM per image (Trivy, artifact 90 days); image digest + deployment report in the job summary | Medium | actionlint clean; next CI run | 🟡 (deploy job needs repo variables) |
 | Artifact versioning | `sha-<7>` tags, ECR immutable | pipeline, `modules/ecr` | none | none | - | ECR | ✅ |
-| Rolling strategy | maxSurge 1 / maxUnavailable 0, readiness gate, preStop, deregistration delay | `k8s/*-deployment.yaml`, `k8s/ingress.yaml` | none | none | - | 0 failed requests | ✅ |
+| Rolling strategy | maxSurge 1 / maxUnavailable 0, readiness gate, preStop, deregistration delay | `charts/dusttrack/templates/{frontend,backend,ai-service,ollama}.yaml`, `charts/dusttrack/templates/ingress.yaml` | none | none | - | 0 failed requests | ✅ |
 | Rollback demonstrated | `rollout undo` recorded; pipeline undo on failure | evidence 09 | failed-deploy scenario not recorded | `evidence.sh failed-rollout` (bad tag → stalled rollout, service unaffected → undo) | High | live run | ❌ → added |
 | Terraform / manifest validation workflows | `infra.yml` (fmt, validate, Checkov); manifests in `test` job | `.github/workflows/` | none | none | - | CI | ✅ |
 
@@ -88,11 +88,11 @@ Deliverables (manifests, setup script `scripts/eks/up.sh`, HPA evidence, rollout
 | --- | --- | --- | --- | --- | --- |
 | Least-privilege IAM | CI role: ECR push to 3 repos + `eks:DescribeCluster`; K8s RBAC limited to the app namespace; IRSA per controller | `modules/cicd`, `modules/cluster`, `modules/platform` | Terraform runs as an admin IAM user (not root) | Low (documented) | ✅ |
 | No root / hardcoded keys | OIDC + IRSA; secret scan in CI (Trivy) | pipeline `security` job | the old access-key CSV was deleted locally; **the key must still be deactivated in IAM** (user action) | High | 🟠 |
-| Secrets Manager | External Secrets syncs `dusttrack/dev/app` | `modules/secrets`, `k8s/external-secrets.yaml` | none | - | ✅ |
-| KMS + TLS | CMK (rotation on) for secrets/EFS/logs/CloudTrail; EKS envelope encryption; TLS 1.2/1.3 policy | `modules/kms`, `modules/cluster`, `k8s/ingress.yaml` | self-signed certificate (no domain) | Low (documented) | ✅ |
+| Secrets Manager | External Secrets syncs `dusttrack/dev/app` | `modules/secrets`, `charts/dusttrack/templates/external-secrets.yaml` | none | - | ✅ |
+| KMS + TLS | CMK (rotation on) for secrets/EFS/logs/CloudTrail; EKS envelope encryption; TLS 1.2/1.3 policy | `modules/kms`, `modules/cluster`, `charts/dusttrack/templates/ingress.yaml` | self-signed certificate (no domain) | Low (documented) | ✅ |
 | Scanning | Trivy (secrets, deps, images: fail on fixable CRITICAL), Checkov (Terraform + rendered manifests), Dependabot | `.github/` | no SBOM | Medium | ✅ SBOM added |
-| Network | default-deny ingress + egress NetworkPolicies; private nodes; WAF | `k8s/networkpolicies.yaml`, `modules/waf` | none | - | ✅ |
-| Pod hardening | non-root, drop ALL, no privilege escalation, read-only root FS (except Nginx), PSA baseline enforced / restricted audited | `k8s/` | none | - | ✅ |
+| Network | default-deny ingress + egress NetworkPolicies; private nodes; WAF | `charts/dusttrack/templates/networkpolicies.yaml`, `modules/waf` | none | - | ✅ |
+| Pod hardening | non-root, drop ALL, no privilege escalation, read-only root FS (except Nginx), PSA baseline enforced / restricted audited | `charts/dusttrack/` | none | - | ✅ |
 | Image signing (Cosign) | none | - | not added: it would need key management or keyless OIDC plus an admission controller to be meaningful; out of scope for a single-account demo | Low | ❌ (deliberate) |
 
 ## F. Monitoring, logging and reliability (7)

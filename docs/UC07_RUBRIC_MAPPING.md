@@ -17,7 +17,7 @@ Gaps and their status: [ESE_UC07_GAP_ANALYSIS.md](ESE_UC07_GAP_ANALYSIS.md). Evi
 
 | Pillar | How DustTrack addresses it |
 | --- | --- |
-| Operational excellence | Everything is code (Terraform + Kustomize); CI/CD with smoke test and auto-rollback; runbook; evidence scripts |
+| Operational excellence | Everything is code (Terraform + Helm chart), GitOps with Argo CD; CI/CD with smoke test and auto-rollback; runbook; evidence scripts |
 | Security | OIDC + IRSA (no keys), Cognito, WAF, TLS, KMS, Secrets Manager, default-deny NetworkPolicies, PSA, scanning |
 | Reliability | 2 AZs, ≥ 2 replicas + PDBs + topology spread for stateless services, probes, self-healing, zero-downtime rollouts |
 | Performance efficiency | HPA on CPU, right-sized requests, quantised 3B model (Q4_K_M), metrics-server |
@@ -28,14 +28,14 @@ Gaps and their status: [ESE_UC07_GAP_ANALYSIS.md](ESE_UC07_GAP_ANALYSIS.md). Evi
 
 * **What:** EKS 1.36, managed node group (EC2), VPC (public/private, NAT), IAM (roles, OIDC, IRSA, access entries), ECR, ALB via the
   AWS Load Balancer Controller, Container Insights, plus Cognito, WAF, EFS, EBS, Secrets Manager, KMS, SNS, CloudTrail.
-* **Where:** `infra/eks/modules/*`, `k8s/`.
+* **Where:** `infra/eks/modules/*`, `charts/dusttrack/`.
 * **Demonstrate:** `scripts/eks/ese-demo.sh` (cluster, node group, add-ons, nodes per AZ, ECR images, workloads, Services all ClusterIP,
   Ingress); `scripts/eks/evidence.sh targets` (ALB, listeners, healthy targets = pod IPs, WAF association); sign in and assess a photo.
 * **Evidence:** `evidence/02-aws-infrastructure/`, `evidence/14-live-redeployment/`.
 
 ## C. Infrastructure as Code and automation (10)
 
-* **What:** 13 Terraform modules, 27 typed variables (13 with validation rules), dev/prod environment files (`infra/environments/`), a bootstrap config for state and a least-privilege Terraform role (`infra/bootstrap/`, not yet applied), S3 remote state (encrypted, versioned, S3-native locking), outputs consumed by
+* **What:** 14 Terraform modules, 35 typed variables (16 with validation rules), dev/prod environment files (`infra/environments/`), a bootstrap config for state and a least-privilege Terraform role (`infra/bootstrap/`, not yet applied), S3 remote state (encrypted, versioned, S3-native locking), outputs consumed by
   scripts; one command to create (`up.sh`), one to destroy (`down.sh`, with a leftover check).
 * **Why:** repeatable, reviewable infrastructure; create and destroy on demand to control cost.
 * **Where:** `infra/eks/`, `scripts/eks/`.
@@ -45,20 +45,22 @@ Gaps and their status: [ESE_UC07_GAP_ANALYSIS.md](ESE_UC07_GAP_ANALYSIS.md). Evi
 ## D. CI/CD pipeline and deployment strategy (10)
 
 * **What:** GitHub Actions: test → security scan → build per service (Trivy image gate, CycloneDX SBOM) → push to ECR with immutable
-  `sha-<commit>` tags → deploy (environment `eks-dev`) → rollout status → smoke test through the ALB → automatic `rollout undo` on
-  failure → deployment report. Concurrency group prevents overlapping deploys; actions pinned to commit SHAs.
+  `sha-<commit>` tags → release commit of the tag to the Helm values (environment `eks-dev`) → **Argo CD** pulls and rolls out
+  (GitOps) → CI waits read-only for the new image and `rollout status` → smoke test through the ALB → automatic `git revert` on
+  failure → release report. Concurrency group prevents overlapping releases; actions pinned to commit SHAs. CI has only `view` in
+  the cluster.
 * **Rolling strategy:** `maxSurge 1`, `maxUnavailable 0`, ALB pod readiness gate, `preStop` drain, 30 s deregistration delay.
-* **Where:** `.github/workflows/pipeline.yml`, `rollback.yml`, `infra.yml`; `k8s/*-deployment.yaml`.
-* **Demonstrate:** `evidence.sh rollout` (update + undo, 0 failed requests), `evidence.sh failed-rollout` (bad tag; old pods keep serving; undo).
-* **Evidence:** `evidence/05-cicd/`, `evidence/09-rolling-update/`, `evidence/10-rollback/`.
+* **Where:** `.github/workflows/pipeline.yml`, `rollback.yml`, `infra.yml`; Helm chart `charts/dusttrack/` (`templates/{frontend,backend,ai-service,ollama}.yaml`, `values-dev.yaml`); Argo CD in `infra/eks/modules/gitops`; [GITOPS_ARGOCD.md](GITOPS_ARGOCD.md).
+* **Demonstrate:** a commit → pipeline → `release(dev):` commit → Argo CD Synced/Healthy (run 49003775264); `kubectl rollout undo` → Argo CD OutOfSync → sync back to Git (86/86 and 103/103 OK); `evidence.sh rollout` (update + undo, 0 failed requests), `evidence.sh failed-rollout` (bad tag; old pods keep serving; undo).
+* **Evidence:** `evidence/05-cicd/` (incl. `2026-12-12-gitops-argocd.txt`, `2026-12-12-gitops-e2e.txt`), `evidence/09-rolling-update/` (incl. `2026-12-12-gitops-kubectl-undo-and-resync.txt`), `evidence/10-rollback/`.
 
 ## E. Security and DevSecOps (8)
 
-* **What:** no long-lived keys (OIDC for CI, IRSA for pods); least-privilege CI role (ECR push to 3 repos + `eks:DescribeCluster`, RBAC
-  limited to the namespace); Cognito with group-based roles and verified JWTs; Secrets Manager + External Secrets; KMS for EKS secrets,
+* **What:** no long-lived keys (OIDC for CI, IRSA for pods); least-privilege CI role (ECR push to 3 repos + `eks:DescribeCluster`, read-only
+  `view` in the namespace; Argo CD AppProject limited to one repo and namespace); Cognito with group-based roles and verified JWTs; Secrets Manager + External Secrets; KMS for EKS secrets,
   Secrets Manager, EFS, logs, CloudTrail; TLS 1.2/1.3 at the ALB; WAF; private nodes; default-deny NetworkPolicies; non-root, read-only,
   capability-dropped containers; PSA; Trivy + Checkov + Dependabot; CloudTrail.
-* **Where:** `infra/eks/modules/{cicd,cluster,kms,secrets,cognito,waf,governance}`, `k8s/networkpolicies.yaml`, `.github/workflows/`.
+* **Where:** `infra/eks/modules/{cicd,cluster,kms,secrets,cognito,waf,governance}`, `charts/dusttrack/templates/networkpolicies.yaml`, `.github/workflows/`.
 * **Demonstrate:** wrong password → 401, no/tampered token → 401, supervisor uploading → 403; `kubectl get networkpolicy`;
   `kubectl -n dusttrack get externalsecret`; WAF on the ALB (`evidence.sh targets`).
 * **Evidence:** `evidence/06-security/`.
@@ -79,7 +81,7 @@ Gaps and their status: [ESE_UC07_GAP_ANALYSIS.md](ESE_UC07_GAP_ANALYSIS.md). Evi
 
 ## H. Documentation and version control (5)
 
-* **What:** README, architecture, decisions D1-D20, deployment guide, API docs, runbook, viva notes; conventional commits on the feature branch
+* **What:** README, architecture, decisions D1-D21, deployment guide, API docs, runbook, viva notes; conventional commits on the feature branch
   `dusttrack-eks-deployment` (direct commits; history linear). The final-audit work is on `feature/uc07-excellent-band` with a
   pull request into `main`; `main` still holds the earlier prototype until that pull request is reviewed and merged.
 * **Where:** `README.md`, `docs/`.
@@ -90,5 +92,5 @@ Gaps and their status: [ESE_UC07_GAP_ANALYSIS.md](ESE_UC07_GAP_ANALYSIS.md). Evi
 * **Viva:** [VIVA_QUESTIONS.md](VIVA_QUESTIONS.md).
 * **Demo script:** [ESE_DEMO_GUIDE.md](ESE_DEMO_GUIDE.md) (5–7 minutes, with fallback evidence per step).
 * **Individual contribution:** Parth Pathak built the EKS platform (all commits on `dusttrack-eks-deployment`): application services,
-  Dockerfiles, Kubernetes manifests, 13 Terraform modules, CI/CD, security controls, monitoring, scripts, live deployment and evidence.
+  Dockerfiles, Kubernetes manifests, 14 Terraform modules, CI/CD, security controls, monitoring, scripts, live deployment and evidence.
   The retired serverless prototype on `main` had teammate commits (viva Q40).

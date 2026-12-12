@@ -9,8 +9,9 @@
 | AWS infrastructure: VPC, EKS + node group, ECR, IAM/IRSA, KMS, EFS, Secrets Manager, ACM certificate, CloudWatch | **Terraform** (remote state in S3) | [infra/eks](../infra/eks/) |
 | Cluster add-ons: VPC CNI (network policy), CoreDNS, kube-proxy, EBS/EFS CSI, metrics-server, CloudWatch observability, Pod Identity agent | Terraform (EKS managed add-ons) | `modules/cluster` |
 | AWS Load Balancer Controller, External Secrets Operator | Terraform → Helm charts | `modules/platform` |
-| Application: 4 Deployments, Services, PVCs, HPA, Ingress, NetworkPolicies, ExternalSecret | **kubectl** + Kustomize | [k8s/](../k8s/) |
-| Build, scan, push, rolling deploy, rollback | **GitHub Actions** (OIDC) | [.github/workflows](../.github/workflows/) |
+| Argo CD (GitOps controller) and its Application `dusttrack` | Terraform → Helm charts `argo-cd`, `argocd-apps` | `modules/gitops` |
+| Application: 4 Deployments, Services, PVCs, HPA, Ingress, NetworkPolicies, ExternalSecret | **Helm chart**, deployed by **Argo CD** from Git | [charts/dusttrack/](../charts/dusttrack/) |
+| Build, scan, push, release commit, verify, rollback (`git revert`) | **GitHub Actions** (OIDC) | [.github/workflows](../.github/workflows/) |
 
 | Deployment | Image | Replicas | Service | Storage |
 | --- | --- | --- | --- | --- |
@@ -54,14 +55,20 @@ Confirm the SNS e-mail subscription that arrives at `alarm_email`.
 
 ## 4. Deploy the application
 
-The ECR repositories are empty after a rebuild, so push the images first (or let the pipeline do it, §5):
+**Argo CD deploys the application** (GitOps, [GITOPS_ARGOCD.md](GITOPS_ARGOCD.md)). `up.sh` installs Argo CD and the Application
+`dusttrack`, which follows `charts/dusttrack` on branch `dusttrack-eks-deployment` with `values-dev.yaml`; Terraform passes the
+certificate ARN, WAF ARN and cluster name as Helm parameters. Argo CD deploys whatever `image.tag` that file names, so after a
+rebuild (empty ECR) push that tag once, or just push a commit and let the pipeline build and release (§5):
 
 ```bash
-IMAGE_TAG=1.2.0 scripts/eks/push-images.sh   # build + push frontend, backend, ai
-IMAGE_TAG=1.2.0 scripts/eks/deploy.sh
+IMAGE_TAG=$(sed -nE 's/^  tag: //p' charts/dusttrack/values-dev.yaml) scripts/eks/push-images.sh
+kubectl -n argocd get application dusttrack          # SYNC STATUS Synced, HEALTH Healthy
+kubectl -n dusttrack get ingress dusttrack            # ALB address
 ```
 
-It renders `k8s/` with the account, region, ACM certificate and image tag (`scripts/eks/render.sh`), applies it, waits for the secret from Secrets Manager and for every rollout (Ollama downloads the model on first start), and prints the HTTPS URL of the ALB. The certificate is self-signed (no domain), so accept the browser warning.
+Ollama downloads the model on first start (several minutes). The certificate is self-signed (no domain), so accept the browser
+warning. `scripts/eks/deploy.sh` (render + `kubectl apply`) remains as a fallback for a cluster without Argo CD
+(`enable_gitops = false`); it refuses to run while the Argo CD Application exists.
 
 ### Sign-in (Amazon Cognito)
 
@@ -89,14 +96,12 @@ In GitHub → Settings → Secrets and variables → Actions → **Variables** �
 | Variable | Value |
 | --- | --- |
 | `AWS_DEPLOY_ROLE_ARN` | `terraform -chdir=infra/eks output -raw github_actions_role_arn` |
-| `ACM_CERTIFICATE_ARN` | `terraform -chdir=infra/eks output -raw acm_certificate_arn` |
-| `WAF_ACL_ARN` | `terraform -chdir=infra/eks output -raw waf_web_acl_arn` |
 | `EKS_CLUSTER_NAME` | `dusttrack-dev` |
 | `EKS_DEPLOY_ENABLED` | `true` (set to `false` after `down.sh`) |
 
-Create the environment `eks-dev` (Settings → Environments); add a required reviewer if deployments should wait for approval. Every push to `dusttrack-eks-deployment` or `main` then runs test → scan → build/push `sha-<commit>` → rolling deploy → smoke test, and rolls back automatically on failure.
+Create the environment `eks-dev` (Settings → Environments); add a required reviewer if deployments should wait for approval. Every push to `dusttrack-eks-deployment` or `main` then runs test → scan → build/push `sha-<commit>` → release commit → Argo CD rolling update → verification and smoke test, and reverts the release commit automatically on failure.
 
-What the pipeline may do in the cluster: its IAM role is mapped by an EKS access entry to the group `dusttrack-deployers`, which has the built-in `edit` ClusterRole bound **in namespace `dusttrack` only** (plus a Role for the External Secrets objects). It cannot change nodes, other namespaces, RBAC, or the namespace's ResourceQuota and LimitRange; those are created by Terraform (`modules/platform`). `tests/k8s/validate_manifests.py` fails if a manifest contains a kind the CI role cannot apply. Check it live with `kubectl apply --dry-run=server --as=ci --as-group=dusttrack-deployers -f rendered.yaml`.
+What the pipeline may do in the cluster: its IAM role is mapped by an EKS access entry to the group `dusttrack-deployers`, which has the built-in **`view`** ClusterRole bound **in namespace `dusttrack` only**: it can watch rollouts but change nothing (no secrets either). Check it with `kubectl auth can-i patch deployments -n dusttrack --as=ci --as-group=dusttrack-deployers` (answer `no`). The application is applied only by Argo CD, whose AppProject allows this repository and namespace `dusttrack` only, no cluster-scoped objects, and not ResourceQuota, LimitRange or RBAC (those come from Terraform, `modules/platform`). `tests/k8s/validate_manifests.py` fails if the chart contains a kind the AppProject would reject.
 
 ## 5. Ollama initialisation on EKS
 
@@ -117,7 +122,7 @@ kubectl -n dusttrack get pods -w                             # ollama: Init:0/1 
 
 Pod restarts and rescheduling reuse the PVC: the init container logs `already present in persistent storage; no download` and finishes in seconds. Because the EBS volume is zonal, a rescheduled pod stays in the volume's AZ.
 
-To change the model: edit `OLLAMA_MODEL` in `k8s/configmap.yaml`, `scripts/eks/deploy.sh`, then `kubectl -n dusttrack rollout restart deploy/ollama deploy/ai-service`. The old model stays on the PVC until removed (`kubectl exec deploy/ollama -- ollama rm <old>`).
+To change the model: edit `OLLAMA_MODEL` in `charts/dusttrack/templates/configmap.yaml` and commit; after Argo CD syncs, `kubectl -n dusttrack rollout restart deploy/ollama deploy/ai-service` (pods read the ConfigMap at start). The old model stays on the PVC until removed (`kubectl exec deploy/ollama -- ollama rm <old>`).
 
 ## 6. Storage
 
@@ -131,7 +136,7 @@ The StorageClasses are created by Terraform (`infra/eks/modules/platform`) with 
 
 ## 7. Internal networking and security
 
-* All Services are **ClusterIP**. Only the frontend is published, through the HTTPS ALB Ingress (`k8s/ingress.yaml`). Ollama is never exposed through a LoadBalancer, NodePort or Ingress.
+* All Services are **ClusterIP**. Only the frontend is published, through the HTTPS ALB Ingress (`charts/dusttrack/templates/ingress.yaml`). Ollama is never exposed through a LoadBalancer, NodePort or Ingress.
 * `networkpolicies.yaml`: default-deny ingress; frontend ← anywhere on 8080; backend ← frontend; ai-service ← backend; **ollama ← ai-service only** (backend and frontend cannot call Ollama). Enforced by the VPC CNI (`enableNetworkPolicy`, set by Terraform).
 * The AI service reaches Ollama by Service DNS `http://ollama-inference:11434` from the ConfigMap. The same `dusttrack-ai` image runs locally with `http://ollama:11434`; only configuration differs.
 * No AWS credentials are needed by any pod: Ollama is self-hosted inference. `automountServiceAccountToken: false` everywhere.
@@ -167,10 +172,10 @@ kubectl -n dusttrack exec deploy/backend -- python -c \
 * **Inference is the bottleneck.** One Ollama pod processes one request at a time (`OLLAMA_NUM_PARALLEL=1`); CPU inference takes about 2 minutes per photo on the Free Tier nodes (measured, DEVELOPMENT_DECISIONS D20). Inspections are asynchronous, so users are not blocked, but throughput is roughly one photo per inference time.
 * **Scale Ollama vertically first** (more vCPUs on the inference node, raise the CPU limit) or move to a GPU node.
 * **Scaling Ollama horizontally**: each replica needs the model on its own storage. Convert the Deployment to a StatefulSet with `volumeClaimTemplates` (one gp3 PVC per replica, each initialised by the same init container), or put the models on EFS (slower model load). Raise `OLLAMA_NUM_PARALLEL` only with matching memory.
-* **AI service and frontend** are stateless and have HPAs (`k8s/hpa.yaml`); the AI HPA adds availability, not inference capacity.
+* **AI service and frontend** are stateless and have HPAs (`charts/dusttrack/templates/hpa.yaml`); the AI HPA adds availability, not inference capacity.
 * **Backend** stays at 1 replica while it uses SQLite (RWO EBS, `Recreate`). Moving to DynamoDB/RDS and S3 removes this limit.
 * **Timeouts**: keep `AI_SERVICE_TIMEOUT_SECONDS (300) > OLLAMA_TOTAL_DEADLINE_SECONDS (280) > OLLAMA_TIMEOUT_SECONDS (240)` when tuning.
-* **Upgrades**: bump the Ollama tag in `kustomization.yaml` and `docker-compose.yml` together (the validator checks they match). `Recreate` strategy means a short inference outage during an Ollama rollout; inspections submitted meanwhile become `FAILED` and can be retried.
+* **Upgrades**: bump `ollama.image` in `charts/dusttrack/values.yaml` and `docker-compose.yml` together (the validator checks they match). `Recreate` strategy means a short inference outage during an Ollama rollout; inspections submitted meanwhile become `FAILED` and can be retried.
 * **Observability**: all services log JSON to stdout (provider, model, category, durations; never images or secrets). Container Insights (Terraform add-on) ships logs and metrics to CloudWatch; dashboard and alarms in `infra/eks/modules/monitoring`.
 
 ## 10. Tear down (same day)
@@ -183,7 +188,7 @@ Deletes the app first (so the controllers remove the ALB, EBS volumes and EFS ac
 
 ## 11. Validation performed
 
-* **Offline, on every push (GitHub Actions):** unit tests of all three services, `terraform validate`, Checkov on Terraform and on the rendered manifests, kubeconform (strict), `tests/k8s/validate_manifests.py` (103 checks), Trivy, actionlint.
+* **Offline, on every push (GitHub Actions):** unit tests of all three services, `terraform validate`, Checkov on Terraform and on the rendered chart, `helm lint`, kubeconform (strict), `tests/k8s/validate_manifests.py` (103 checks), Trivy, actionlint.
 * **Live on EKS (2026-12-11):** Cognito sign-in for both roles, a photo assessed end to end by Ollama, rolling update / rollback / self-healing with **zero failed requests**, crash restart, HPA 2 → 5 → 2, CloudWatch alarms in `OK`, clean-up check after `terraform destroy`. Output in [docs/evidence/](evidence/).
-* **CI/CD:** test, security and Terraform-check jobs pass on GitHub (2026-12-11). A server-side dry-run of the full deployment as the CI identity (`dusttrack-deployers`) accepted every object. The pipeline's build and deploy jobs run once the repository variables are set; see [evidence/05-cicd](evidence/05-cicd/README.md).
+* **CI/CD + GitOps (2026-12-12):** run 49003775264 green end to end: build, Trivy, ECR push, release commit `sha-12a54cd`, Argo CD sync (33 resources Synced/Healthy), rollout verification and smoke test; E2E 23/23 afterwards. CI's Kubernetes rights checked read-only. See [evidence/05-cicd](evidence/05-cicd/README.md).
 

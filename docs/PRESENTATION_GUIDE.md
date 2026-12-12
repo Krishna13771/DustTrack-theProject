@@ -2,7 +2,7 @@
 
 How to understand, explain and demo DustTrack, in the order you would present it. Read it top to bottom once; before the
 presentation, re-read **§2 (the story)**, **§9 (numbers to remember)** and **§10 (problems we solved)**.
-For 59 examiner questions with answers, see [VIVA_QUESTIONS.md](VIVA_QUESTIONS.md).
+For 69 examiner questions with answers, see [VIVA_QUESTIONS.md](VIVA_QUESTIONS.md).
 
 ---
 
@@ -19,9 +19,9 @@ The brief (UC07, *Microservice Deployment on Amazon EKS*) asks for five things. 
 | --- | --- | --- |
 | 1. Containerise the microservices | 3 services, multi-stage Dockerfiles, non-root | `services/*/Dockerfile` |
 | 2. Push images to ECR | `push-images.sh` and the CI `build` job | ECR console / `aws ecr describe-images` |
-| 3. Create the EKS cluster with IaC | Terraform, 13 modules, 152 resources | `infra/eks/` |
-| 4. Deploy with Deployments, Services, Ingress | `k8s/` with Kustomize, ALB Ingress | `kubectl get all,ingress -n dusttrack` |
-| 5. Rolling update and rollback | `maxSurge 1 / maxUnavailable 0`, `rollout undo`, auto-rollback in CI | `docs/evidence/09-rolling-update/` |
+| 3. Create the EKS cluster with IaC | Terraform, 14 modules, 152 resources | `infra/eks/` |
+| 4. Deploy with Deployments, Services, Ingress | Helm chart `charts/dusttrack/`, deployed by Argo CD, ALB Ingress | `kubectl get all,ingress -n dusttrack` |
+| 5. Rolling update and rollback | `maxSurge 1 / maxUnavailable 0`; release by Git commit + Argo CD; `kubectl rollout undo`; auto `git revert` in CI | `docs/evidence/09-rolling-update/` |
 
 ## 2. The story (use it as your slide order)
 
@@ -82,8 +82,8 @@ Explain it from the outside in:
 | Observability | **CloudWatch** Container Insights, dashboard, 8 alarms → **SNS** e-mail; **CloudTrail**; **AWS Budget** | we see problems and costs before users do |
 | Permissions | IAM: node role, **IRSA** role per controller, **GitHub OIDC** role for CI | each component gets only the permissions it needs, no stored keys |
 
-**IaC details to mention:** Terraform with 13 modules (`network, ecr, cicd, kms, cognito, secrets, cluster, storage, waf, tls,
-platform, monitoring, governance`), 24 input variables with validation, remote state in S3 (encrypted, versioned, locked).
+**IaC details to mention:** Terraform with 14 modules (`network, ecr, cicd, kms, cognito, secrets, cluster, storage, waf, tls, gitops,
+platform, monitoring, governance`), 35 input variables (16 with validation rules), remote state in S3 (encrypted, versioned, locked).
 `scripts/eks/up.sh` creates everything in about 15 minutes; `scripts/eks/down.sh` destroys everything and checks for leftovers.
 
 ## 5. Kubernetes objects (what each one does)
@@ -116,12 +116,15 @@ Tool: **GitHub Actions**, file [`.github/workflows/pipeline.yml`](../.github/wor
 
 | # | Job | What it does | If it fails |
 | --- | --- | --- | --- |
-| 1 | **Test** | unit + integration tests of all 3 services in Docker, frontend build, Kubernetes manifest checks (kubeconform + 103 project rules) | nothing is built |
-| 2 | **Security scans** | Trivy (leaked secrets, vulnerable dependencies), Checkov on the rendered Kubernetes manifests | nothing is built |
+| 1 | **Test** | unit + integration tests of all 3 services in Docker, frontend build, Helm lint + render, kubeconform + 103 project rules | nothing is built |
+| 2 | **Security scans** | Trivy (leaked secrets, vulnerable dependencies), Checkov on the rendered Helm chart | nothing is built |
 | 3 | **Build, scan and push** (×3) | builds each image, Trivy blocks any fixable CRITICAL vulnerability, creates an SBOM, pushes `sha-<commit>` to ECR | nothing is deployed |
-| 4 | **Rolling deploy to EKS** | renders the manifests with the new tag, `kubectl apply`, waits for the rollouts, smoke-tests `/healthz` and `/api/health` through the ALB | **automatic `kubectl rollout undo`** to the last good version |
+| 4 | **Release (GitOps)** | commits the new tag to `charts/dusttrack/values-dev.yaml`; **Argo CD** in the cluster sees the commit (≤ 60 s), renders the Helm chart and does the rolling update; CI waits (read-only) for the new image and the rollout, then smoke-tests `/healthz` and `/api/health` through the ALB | **automatic `git revert`** of the release commit → Argo CD rolls back to the last good version |
 
-Plus `infra.yml` (Terraform fmt, validate, Checkov) on every infra change, and `rollback.yml` (one-click manual rollback).
+Plus `infra.yml` (Terraform fmt, validate, Checkov) on every infra change, and `rollback.yml` (one-click manual rollback: reverts the last release commit or pins an earlier tag).
+
+**Push vs pull, in one sentence:** CI never touches the cluster's workloads; it writes the desired version to Git, and Argo CD
+inside the cluster pulls it (GitOps). Full explanation and the rollback demos: [GITOPS_ARGOCD.md](GITOPS_ARGOCD.md).
 
 **How the pipeline logs in to AWS without a password (OIDC):**
 GitHub gives every run a signed token saying "this is repo X, branch Y". AWS IAM trusts GitHub's token issuer and lets **only this
@@ -130,11 +133,12 @@ credentials that expire after about an hour. There is no AWS key stored anywhere
 
 **What the pipeline is allowed to do (least privilege):**
 - in AWS: push to the 3 ECR repositories and `eks:DescribeCluster`, nothing else;
-- in Kubernetes: the built-in `edit` role, **only in namespace `dusttrack`**. It cannot touch other namespaces, nodes, RBAC or
-  its own ResourceQuota. That is why the quota and LimitRange are owned by Terraform (see §10, problem 6).
+- in Kubernetes: only the built-in **`view`** role in namespace `dusttrack` (read rollouts, no changes, no secrets).
+- Argo CD is the only writer, and its AppProject allows only this repository and namespace `dusttrack`, no cluster-wide objects
+  and no quota/limit/RBAC objects. Those are owned by Terraform (see §10, problem 6).
 
 **One-time GitHub setup** (Settings → Secrets and variables → Actions → **Variables** tab → *Repository variables*):
-`AWS_DEPLOY_ROLE_ARN`, `EKS_CLUSTER_NAME`, `ACM_CERTIFICATE_ARN`, `WAF_ACL_ARN`, `EKS_DEPLOY_ENABLED=true`, and an environment named
+`AWS_DEPLOY_ROLE_ARN`, `EKS_CLUSTER_NAME`, `EKS_DEPLOY_ENABLED=true`, and an environment named
 `eks-dev`. The values come from `terraform -chdir=infra/eks output`. They must be **repository** variables, not environment
 variables: the pipeline decides whether to build before it enters the environment.
 
@@ -158,8 +162,8 @@ Run in a terminal with kubeconfig set (`aws eks update-kubeconfig --name dusttra
 | 4 | While it runs: `kubectl logs deploy/ai-service -n dusttrack --tail=5` | "Structured JSON logs; CloudWatch collects them." |
 | 5 | Sign in as supervisor, review the result | "Role-based access: an inspector gets 403 on this page." |
 | 6 | `kubectl get pods -n dusttrack -l app.kubernetes.io/name=frontend`, then delete **one** of them: `kubectl delete pod -n dusttrack <frontend-pod-name>`, then `kubectl get pods -n dusttrack -w` | "Self-healing: the Deployment replaces the pod; the site stays up." |
-| 7 | `kubectl rollout history deploy/frontend -n dusttrack` then `kubectl rollout undo deploy/frontend -n dusttrack` | "Every rollout is recorded with its cause; undo goes back one version with zero downtime." |
-| 8 | GitHub → Actions → latest CI/CD run | "Test → scan → build → deploy, with automatic rollback." |
+| 7 | `kubectl rollout history deploy/frontend -n dusttrack` then `kubectl rollout undo deploy/frontend -n dusttrack`, then `kubectl -n argocd get application dusttrack` | "Every rollout is recorded with its cause; undo goes back one version with zero downtime. Argo CD now shows OutOfSync: the cluster differs from Git. A sync puts Git's version back." |
+| 8 | GitHub → Actions → latest CI/CD run, then the `release(dev): sha-…` commit, then the Argo CD UI (port-forward) | "Test → scan → build → commit the tag; Argo CD pulls it and deploys; CI verifies and reverts on failure." |
 | 9 | CloudWatch dashboard `dusttrack-dev` | "Nodes, pods, ALB traffic and errors, AI latency; alarms e-mail us." |
 | 10 | `scripts/eks/ese-demo.sh` | "A read-only snapshot of the whole platform for the record." |
 
@@ -170,7 +174,7 @@ every request's status code.
 
 | | |
 | --- | --- |
-| Terraform | 13 modules, **152** AWS resources, 24 variables, ~15 min to create |
+| Terraform | 14 modules, **152** AWS resources (incl. Argo CD), 35 variables, ~15 min to create |
 | Cluster | EKS **1.36**, 2 × m7i-flex.large (2 vCPU / 8 GiB), 2 AZs, 8 add-ons |
 | App | 3 microservices + Ollama; model **Qwen2.5-VL-3B** Q4_K_M (3.2 GB) |
 | Autoscaling | frontend 2–6, ai-service 2–4 at 60 % CPU; proven **2 → 5 → 2** |
@@ -195,6 +199,7 @@ Examiners love these. Each one shows you understand the system, not only that it
 | 6 | The CI deploy job would have been rejected | the pipeline's Kubernetes role (`edit` in the namespace) may not change ResourceQuota/LimitRange, but they were in the app manifests | moved them into Terraform (adopted with an import, no change to the cluster); a test now fails if a manifest needs more than `edit`; a server-side dry-run as the CI identity accepts every object |
 | 7 | Build/deploy jobs were skipped on GitHub | the variables were set on the `eks-dev` environment only; the job's `if:` runs before the environment is loaded | set them as **repository** variables |
 | 8 | CI could not sign in to AWS (`AssumeRoleWithWebIdentity` denied) | GitHub now sends the owner and repository **ids** in the OIDC subject; the role only trusted the name form | found the real subject in CloudTrail, changed the trust (Terraform, 1 change) to the id-pinned form; re-run deployed green |
+| 9 | Network dropped in the middle of `terraform apply` (installing Argo CD) | DNS failures on the laptop; Terraform could not save state to S3 and left `errored.tfstate` plus a stale lock | compared the saved file with the remote state (difference: exactly the 4 RBAC changes already applied), `terraform force-unlock`, `terraform state push errored.tfstate` (old version kept by S3 versioning), re-plan showed only the 2 missing Helm releases, applied |
 
 ## 11. Honest limits (say them before you are asked)
 
@@ -215,8 +220,9 @@ Examiners love these. Each one shows you understand the system, not only that it
 | **CSI driver** | Plugin that creates real disks (EBS) or file systems (EFS) for a PVC. |
 | **IRSA** | IAM Roles for Service Accounts: a pod gets AWS permissions without keys. |
 | **OIDC** | A standard for signed identity tokens; lets GitHub Actions log in to AWS without stored keys. |
-| **Kustomize** | Combines Kubernetes YAML files and sets image names/tags without templates. |
-| **Helm** | Package manager for Kubernetes; Terraform uses it to install the controllers. |
+| **Helm / Helm chart** | Package manager for Kubernetes. A chart is a folder of templated YAML plus values files; ours (`charts/dusttrack`) describes the whole app. Terraform also uses Helm to install the controllers and Argo CD. |
+| **Argo CD** | Open-source GitOps controller in the cluster: compares Git with the cluster, shows Synced/OutOfSync, applies Git's version. |
+| **GitOps (pull)** | Git holds the desired state; an agent inside the cluster pulls and applies it. Opposite of CI pushing with `kubectl apply`. |
 | **SBOM** | Software Bill of Materials: the list of every package inside an image. |
 | **Trivy / Checkov** | Scanners: Trivy for vulnerabilities and secrets, Checkov for insecure configuration. |
 | **NAT gateway** | Lets private nodes make outbound connections without being reachable from outside. |

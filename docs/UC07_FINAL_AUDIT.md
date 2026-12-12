@@ -20,8 +20,9 @@ depend on the day and are kept separate.
 | Cluster | EKS `dusttrack-dev` 1.36, private + public endpoint (IAM-authenticated), audit logs, KMS secrets encryption | VERIFIED |
 | Nodes | managed node group, 2 × m7i-flex.large, private subnets, one per AZ, min/desired/max 2/2/3 | VERIFIED |
 | Add-ons | 8 EKS add-ons, versions pinned in Terraform | VERIFIED |
-| Images | ECR `dusttrack-frontend/backend/ai`, immutable tags, scan on push, tag 1.4.0 live | VERIFIED |
+| Images | ECR `dusttrack-frontend/backend/ai`, immutable tags, scan on push, tag `sha-12a54cd` live (released by the pipeline) | VERIFIED |
 | Workloads | frontend (HPA 2–6), ai-service (HPA 2–4), backend (1, Recreate, SQLite on EBS), ollama (1, Recreate, model on EBS) | VERIFIED |
+| Delivery | GitOps: Argo CD v3.6.6 in namespace `argocd` (Terraform, `modules/gitops`) deploys the Helm chart `charts/dusttrack` from branch `dusttrack-eks-deployment`; Application `dusttrack` Synced/Healthy, 33 resources | VERIFIED |
 | Entry | Ingress → ALB (HTTPS, ACM) + WAF; all Services ClusterIP | VERIFIED |
 | Identity | Cognito user pool, 2 demo users (inspector, supervisor) | VERIFIED |
 | Observability | Container Insights, dashboard `dusttrack-dev`, 8 alarms → SNS (CMK) → e-mail | VERIFIED |
@@ -38,11 +39,11 @@ depend on the day and are kept separate.
 | Deployments and Services | 4 Deployments, 4 ClusterIP Services | VERIFIED | snapshot |
 | Load balancer exposure | Ingress + AWS Load Balancer Controller → ALB | VERIFIED | `02-aws-infrastructure/` |
 | Autoscaling | HPA on CPU, metrics-server | VERIFIED | `08-hpa/` (2→5→2) |
-| Rolling update and rollback | maxSurge 1 / maxUnavailable 0, readiness gate; `rollout undo` | VERIFIED | `09-rolling-update/` (42/42 × 200), `10-rollback/` |
+| Rolling update and rollback | maxSurge 1 / maxUnavailable 0, readiness gate; release via Argo CD; `rollout undo` | VERIFIED | `09-rolling-update/` (42/42 × 200; with Argo CD: undo 86/86, re-sync 103/103), `10-rollback/` |
 | Self-healing | probes, ReplicaSet replacement, container restart | VERIFIED (pod, container); NOT VERIFIED (node loss) | `11-self-healing/` |
 | Monitoring and logging | Container Insights, dashboard, alarms | VERIFIED | `07-monitoring/` |
-| IaC | Terraform, 13 modules, remote state | VERIFIED (dev) | `03-terraform/` |
-| CI/CD | GitHub Actions: test, scan, build, push, deploy, smoke test, auto-rollback | VERIFIED: full run green on GitHub (build, Trivy, push, rolling deploy, smoke test); automatic rollback not exercised in CI | `05-cicd/` |
+| IaC | Terraform, 14 modules, remote state | VERIFIED (dev) | `03-terraform/` |
+| CI/CD | GitHub Actions: test, scan, build, push, release commit; Argo CD deploys; CI verifies + smoke test, auto `git revert` | VERIFIED: GitOps run 49003775264 green (build, Trivy, push, release commit, Argo CD sync, rollout wait, smoke test); earlier push-based run 48939842573 green; automatic rollback not exercised in CI | `05-cicd/` |
 | Cleanup | `down.sh` with a leftover check | VERIFIED on the first cluster | `13-cleanup/` |
 
 ## 3. Rubric scorecard
@@ -51,8 +52,8 @@ depend on the day and are kept separate.
 | --- | --- | --- | --- | --- | --- |
 | A. Problem and architecture | 8 | VERIFIED: diagram (png + Mermaid), request/upload flows, EKS vs EC2, Well-Architected, 20 design decisions with trade-offs | [ARCHITECTURE.md](ARCHITECTURE.md), [DESIGN_DECISIONS.md](DESIGN_DECISIONS.md) | none | 7–8 |
 | B. AWS services | 12 | VERIFIED live: EKS, EC2, VPC, IAM/OIDC/IRSA, ECR, ALB, WAF, ACM, Cognito, EBS, EFS, KMS, Secrets Manager, CloudWatch, SNS, CloudTrail | `02-`, `14-live-redeployment/` | none | 11–12 |
-| C. IaC and automation | 10 | VERIFIED for dev (apply, no-change plan, destroy on first build); prod PLANNED only (160 to add); bootstrap and Terraform role PLANNED only | `03-terraform/`, `13-cleanup/`, `06-security/*-terraform-role-policy-validation.txt` | optional: apply bootstrap and switch to the role (approval) | 9–10 |
-| D. CI/CD and deployment strategy | 10 | VERIFIED: run 48939842573 green end to end (OIDC sign-in, build, Trivy, SBOM, immutable `sha-` tag, ECR push, rolling deploy, rollout wait, smoke test), E2E 23/23 afterwards; OIDC trust fixed for GitHub's id-pinned subjects. Rolling update and rollback VERIFIED by script; CI auto-rollback not exercised | `05-cicd/`, `09-`, `10-` | optional: show the CI auto-rollback with a deliberately failing commit | 9–10 |
+| C. IaC and automation | 10 | VERIFIED for dev (apply, no-change plan, destroy on first build); Argo CD and its Application installed by Terraform (2 added, 2026-12-12); prod PLANNED only (160 to add); bootstrap and Terraform role PLANNED only | `03-terraform/`, `13-cleanup/`, `06-security/*-terraform-role-policy-validation.txt` | optional: apply bootstrap and switch to the role (approval) | 9–10 |
+| D. CI/CD and deployment strategy | 10 | VERIFIED: GitOps run 49003775264 green end to end (OIDC sign-in, build, Trivy, SBOM, immutable `sha-` tag, ECR push, release commit, Argo CD sync of the Helm chart, rollout wait, smoke test), E2E 23/23 afterwards; CI read-only in the cluster; `kubectl rollout undo` + Argo CD drift + re-sync with 0 failed requests. Earlier push-based run 48939842573 green; OIDC trust fixed for GitHub's id-pinned subjects. Rolling update and rollback VERIFIED by script; CI auto-rollback not exercised | `05-cicd/`, `09-`, `10-` | optional: show the CI auto-rollback with a deliberately failing commit | 9–10 |
 | E. Security and DevSecOps | 8 | VERIFIED: OIDC/IRSA, private nodes, NetworkPolicies, KMS, WAF, TLS, Secrets Manager, scanners incl. git-history scan. MFA enabled on the Terraform IAM user (2026-12-12). Open: that user still has AdministratorAccess and one long-lived access key; unused SSH-open SG in the default VPC | [SECURITY.md](SECURITY.md), `06-security/` | rotate key after the exam; delete `launch-wizard-1` (approval) | 6–7 |
 | F. Monitoring, logging, reliability | 7 | VERIFIED: dashboard, 8 alarms with SNS delivery test, probes, pod/container self-healing. NOT VERIFIED: node failure. Single-replica backend/Ollama documented | [MONITORING_RUNBOOK.md](MONITORING_RUNBOOK.md), `07-`, `11-` | none required | 6–7 |
 | G. Cost and hygiene | 3 | PARTIALLY VERIFIED: estimate from Price List API, budgets, tags, cleanup tested. AWS Pricing Calculator estimate **not created**. Legacy prototype still deployed (small cost) | [COST_ESTIMATE.md](COST_ESTIMATE.md), [RESOURCE_CLEANUP.md](RESOURCE_CLEANUP.md) | create the calculator estimate and save its link; decide on legacy deletion | 2–3 |
@@ -97,7 +98,10 @@ Screenshots added 2026-12-12: [CloudWatch dashboard](screenshots/07-cloudwatch-d
 
 * Backend and Ollama: one replica each on AZ-bound EBS volumes. A node or AZ loss stops them until the volume's AZ has a node again.
 * Single NAT gateway: an AZ 1a outage cuts outbound traffic from both AZs.
-* Terraform runs from one laptop with admin credentials (role defined, not applied).
+* Terraform runs from one laptop with admin credentials (role defined, not applied). A network drop during an apply on 2026-12-12 left
+  `errored.tfstate` and a lock; recovered with `force-unlock` and `state push` after comparing states (see LIVE_DEPLOYMENT_REPORT).
+* Argo CD runs single replicas (dev) and polls Git every 60 s: if it is down, releases wait (the running app is unaffected) and CI's
+  rollout wait times out and reverts. Self-heal is off, so manual `kubectl` changes stay until the next sync (shown as OutOfSync).
 * `main` has 11 commits (the retired prototype) not on the EKS branch; the PR into `main` needs a merge decision.
 
 ## 8. Prioritised plan

@@ -44,11 +44,18 @@ Checked on 2026-12-11/12 (UTC) against account 862994312911, cluster `dusttrack-
 | `dusttrack-dev-ebs-csi`, `dusttrack-dev-efs-csi` | storage drivers | EKS OIDC, their service accounts | AWS-published CSI policies |
 | `dusttrack-dev-cloudwatch-agent` | CloudWatch Observability add-on | EKS OIDC, its service account | `CloudWatchAgentServerPolicy`, `AWSXrayWriteOnlyAccess` |
 | `vpc-flow-log-role-…` | VPC flow logs | `vpc-flow-logs.amazonaws.com` | write to its log group |
-| `dusttrack-dev-github-actions` | CI/CD pipeline | GitHub OIDC; `aud = sts.amazonaws.com`; `sub` = this repository **pinned by owner id 71459513 and repository id 1410885009** (`repo:parth1234560@71459513/DustTrack-theProject@1410885009:...`), branches `dusttrack-eks-deployment`, `main` and environment `eks-dev` only; name-only subjects are not trusted (changed 2026-12-12) | ECR login; push/pull **only** the 3 DustTrack repositories; `eks:DescribeCluster` on `dusttrack-dev` only. In Kubernetes: group `dusttrack-deployers` → `edit` **in namespace `dusttrack` only** (cannot change RBAC, quotas, nodes or other namespaces; verified with `kubectl auth can-i` and a server-side dry-run) |
+| `dusttrack-dev-github-actions` | CI/CD pipeline | GitHub OIDC; `aud = sts.amazonaws.com`; `sub` = this repository **pinned by owner id 71459513 and repository id 1410885009** (`repo:parth1234560@71459513/DustTrack-theProject@1410885009:...`), branches `dusttrack-eks-deployment`, `main` and environment `eks-dev` only; name-only subjects are not trusted (changed 2026-12-12) | ECR login; push/pull **only** the 3 DustTrack repositories; `eks:DescribeCluster` on `dusttrack-dev` only. In Kubernetes: group `dusttrack-deployers` → **`view` in namespace `dusttrack` only** since the GitOps switch on 2026-12-12 (read rollouts; no changes, no secrets, no Argo CD objects; verified with `kubectl auth can-i`) |
 | `dusttrack-terraform-deployer` | Terraform (planned) | the operator user(s); optional MFA | see §4 |
 
 Application pods do not use AWS at all except through the backend's HTTPS calls to Cognito (public endpoints, no IAM), and their service
 account tokens are not mounted (`automountServiceAccountToken: false`).
+
+**Argo CD (GitOps, 2026-12-12).** Argo CD is the only component that writes the application into the cluster. Its AppProject
+`dusttrack` allows one source repository and the destination namespace `dusttrack` only, no cluster-scoped kinds, and blocks
+ResourceQuota, LimitRange, Role and RoleBinding. The UI and API are ClusterIP only (reached with `kubectl port-forward`), anonymous
+access and web-terminal exec are disabled, and the generated admin password stays in the Kubernetes secret
+`argocd-initial-admin-secret` (never printed in docs or evidence). Argo CD reads the public repository without credentials, so no Git
+token is stored in the cluster.
 
 **Improvements not made (low risk, documented):** the VPC CNI permissions sit on the node role instead of an IRSA role for `aws-node`;
 the CloudWatch agent role carries the add-on's default X-Ray write policy, which DustTrack does not use.
