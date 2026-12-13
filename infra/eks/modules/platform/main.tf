@@ -171,3 +171,37 @@ resource "kubernetes_role_binding_v1" "deployers_view" {
     api_group = "rbac.authorization.k8s.io"
   }
 }
+
+# HPA test workflow (.github/workflows/hpa-test.yml -> scripts/eks/hpa-test.sh) starts a CPU busy-loop
+# inside the frontend and ai-service pods with "kubectl exec" (wrapped in "timeout", so it always
+# ends). Only this one extra verb, only in the app namespace. Accepted trade-off: exec reaches every
+# pod of the namespace (Kubernetes RBAC cannot select pods by label), so the CI role is trusted only
+# for the default branch and its GitHub environments.
+resource "kubernetes_role_v1" "hpa_tester" {
+  metadata {
+    name      = "hpa-tester"
+    namespace = kubernetes_namespace_v1.app.metadata[0].name
+  }
+  rule {
+    api_groups = [""]
+    resources  = ["pods/exec"]
+    verbs      = ["create", "get"] # get: kubectl's WebSocket exec
+  }
+}
+
+resource "kubernetes_role_binding_v1" "deployers_hpa_tester" {
+  metadata {
+    name      = "deployers-hpa-tester"
+    namespace = kubernetes_namespace_v1.app.metadata[0].name
+  }
+  role_ref {
+    api_group = "rbac.authorization.k8s.io"
+    kind      = "Role"
+    name      = kubernetes_role_v1.hpa_tester.metadata[0].name
+  }
+  subject {
+    kind      = "Group"
+    name      = var.deployer_group
+    api_group = "rbac.authorization.k8s.io"
+  }
+}

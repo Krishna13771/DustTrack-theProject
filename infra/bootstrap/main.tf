@@ -101,7 +101,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "state" {
 # and Budgets - to this project's name prefixes. It cannot create IAM users or access keys,
 # touch other buckets, or act outside the region.
 # GitHub Actions OIDC provider (one per account). Kept in this stack, which is never destroyed, so the
-# Infrastructure (create) and Destroy workflows can sign in even while the platform does not exist.
+# Infrastructure workflow (create / destroy) can sign in even while the platform does not exist.
 # Adopted from the platform stack (imports.tf); infra/eks only references it.
 resource "aws_iam_openid_connect_provider" "github" {
   url             = "https://token.actions.githubusercontent.com"
@@ -133,7 +133,7 @@ resource "aws_iam_role" "terraform" {
         Action    = ["sts:AssumeRole", "sts:TagSession"]
         Condition = var.require_mfa ? { Bool = { "aws:MultiFactorAuthPresent" = "true" } } : {}
       }],
-      # GitHub Actions Infrastructure (create) and Destroy workflows: only jobs of this repository (pinned
+      # GitHub Actions Infrastructure workflow (create / destroy): only jobs of this repository (pinned
       # by owner and repository ids) running in the protected GitHub environments listed here.
       length(var.github_infra_environments) == 0 ? [] : [{
         Effect    = "Allow"

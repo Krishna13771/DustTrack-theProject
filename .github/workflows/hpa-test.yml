@@ -1,0 +1,71 @@
+# HPA test (Actions -> HPA test -> Run workflow): proves that the Horizontal Pod Autoscalers of
+# frontend (2-6 pods) and ai-service (2-4 pods) scale out under CPU load and back in afterwards.
+# Runs scripts/eks/hpa-test.sh: a CPU busy-loop inside each pod via "kubectl exec", wrapped in
+# "timeout", so the load always stops by itself. Creates no objects in the cluster.
+# Takes about 10-15 minutes (scale-in waits for the 120 s stabilisation window).
+# Kubernetes access: the CI role (view + pods/exec in the app namespace only, infra/eks/modules/platform).
+name: HPA test
+
+on:
+  workflow_dispatch:
+    inputs:
+      load_seconds:
+        description: Seconds of CPU load
+        required: false
+        default: "180"
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  AWS_REGION: ap-south-1
+
+jobs:
+  hpa:
+    name: HPA scale-out and scale-in
+    runs-on: ubuntu-latest
+    environment: eks-dev
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    # Not during a release or rollback (pods would be replaced mid-test).
+    concurrency:
+      group: deploy-eks-dev
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the input
+        env:
+          LOAD: ${{ inputs.load_seconds }}
+        run: '[[ "$LOAD" =~ ^[0-9]+$ ]] && [ "$LOAD" -ge 60 ] && [ "$LOAD" -le 600 ] || { echo "::error::load_seconds must be 60-600"; exit 1; }'
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - run: aws eks update-kubeconfig --name "${{ vars.EKS_CLUSTER_NAME }}" --region "$AWS_REGION"
+      - name: Run the HPA test
+        env:
+          LOAD: ${{ inputs.load_seconds }}
+        run: |
+          set -o pipefail
+          bash scripts/eks/hpa-test.sh "$LOAD" | tee hpa-test.txt
+      - name: Report
+        if: always()
+        run: |
+          {
+            echo "## HPA test"
+            echo '```'
+            sed -n '/== 5. Result/,$p' hpa-test.txt 2>/dev/null || echo "no result (see the log)"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: hpa-test-report
+          path: hpa-test.txt
+          if-no-files-found: ignore
+          retention-days: 30

@@ -196,7 +196,7 @@ After the release commit, CI waits (up to 15 minutes) until Argo CD has rolled t
 `git revert`s the release commit and Argo CD deploys the previous tag. Frontend and ai-service use
 `maxUnavailable: 0`, so their old pods are never removed before new ones are ready and users keep being served (recorded: failed
 deploy with a missing image tag, `evidence/10-rollback`). The backend uses `Recreate` (its SQLite volume can attach to one pod only),
-so a backend change has a short API gap. There is also a manual `rollback.yml` workflow.
+so a backend change has a short API gap. There is also a manual `rollback.yml` workflow (list versions per deployment, then roll back one deployment or the whole release).
 
 ## More Kubernetes, AWS and design questions
 
@@ -270,7 +270,7 @@ cluster; upgrades are now deliberate.
 **57. Who runs Terraform, with which permissions?**
 Today an IAM user (not root) with AdministratorAccess, from the operator's laptop; never CI. `infra/bootstrap` defines a dedicated
 role limited to the platform's services, the region and the project's name prefixes, and explicitly denies creating users or access
-keys. It passed IAM Access Analyzer and 22 policy-simulator checks and was applied on 2026-12-13; the GitHub "Destroy platform"
+keys. It passed IAM Access Analyzer and 22 policy-simulator checks and was applied on 2026-12-13; the GitHub Infrastructure (create/destroy)
 workflow uses it (OIDC, environment `infra-destroy` only), and a read-only plan of the whole platform ran with it without errors.
 Switching day-to-day Terraform to it changes the cluster's admin access entry, so it is planned for after the demo.
 

@@ -213,3 +213,16 @@ removed {
     destroy = false
   }
 }
+
+# Cluster admin access is now listed explicitly (cluster_admin_principal_arns) instead of the
+# module's automatic "cluster creator" entry. On the existing cluster the creator entry is the same
+# principal as admin_1 (user parth-terraform), so it is renamed in state, never deleted and re-created
+# (EKS allows one access entry per principal; a delete/create swap could lock the admin out).
+moved {
+  from = module.cluster.module.eks.aws_eks_access_entry.this["cluster_creator"]
+  to   = module.cluster.module.eks.aws_eks_access_entry.this["admin_1"]
+}
+moved {
+  from = module.cluster.module.eks.aws_eks_access_policy_association.this["cluster_creator_admin"]
+  to   = module.cluster.module.eks.aws_eks_access_policy_association.this["admin_1_admin"]
+}

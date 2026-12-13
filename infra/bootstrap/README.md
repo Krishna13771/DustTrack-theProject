@@ -11,7 +11,7 @@ Two things that every DustTrack environment depends on and that outlive any sing
 ([plan evidence](../../docs/evidence/03-terraform/2026-12-12-environment-plans.txt)). The role exists and has EKS cluster-admin
 through `cluster_admin_principal_arns` (dev platform apply: `2 added, 0 changed, 0 destroyed`). Bootstrap state is local
 (`infra/bootstrap/terraform.tfstate`, git-ignored); keep a copy, it is the only record of what this stack manages. Day-to-day
-platform Terraform still runs as `parth-terraform`; the role is used by the GitHub "Destroy platform" workflow.
+platform Terraform still runs as `parth-terraform`; the role is used by the GitHub Infrastructure workflow (actions *create* and *destroy*).
 
 ## What the configuration does
 
@@ -80,11 +80,11 @@ The IAM user keeps AdministratorAccess until the role has been proven, so nothin
 The build/release pipeline never uses this role: it has its own OIDC role (`dusttrack-dev-github-actions`, ECR push +
 `eks:DescribeCluster`, `view` in the app namespace).
 
-## GitHub "Destroy platform" button
+## GitHub Infrastructure workflow (create / destroy)
 
 The role also trusts GitHub OIDC tokens, but **only** from jobs of this repository (pinned by owner id 71459513 and repository id
 1410885009) running in the GitHub environments in `github_infra_environments` (default `infra-create`, `infra-destroy`). The workflows
-[infra.yml](../../.github/workflows/infra.yml) (action *create*) and [destroy.yml](../../.github/workflows/destroy.yml) use it. Setup:
+[infra.yml](../../.github/workflows/infra.yml) (actions *create* and *destroy*) uses it. Setup:
 
 1. Apply this stack (above); expected plan: *5 to import, 5 to add, 0 to change, 0 to destroy*.
 2. Make the role a cluster admin: `cluster_admin_principal_arns` in `infra/environments/dev/terraform.tfvars` (already set), then

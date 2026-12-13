@@ -1,71 +1,185 @@
-# GitOps rollback (Actions -> Rollback -> Run workflow): change the released image tag in Git;
-# Argo CD then rolls the application back with a normal rolling update.
-#   empty "tag" : revert the most recent release commit (back to the previous release)
-#   tag given   : release that tag (it must exist in ECR, e.g. sha-33e87f2)
-# For the UC07 kubectl demo, "kubectl rollout undo" works too (Argo CD self-heal is off; the app
-# then shows OutOfSync until Git and the cluster agree again).
+# Rollback (Actions -> Rollback -> Run workflow). Two steps, because GitHub cannot show a live list:
+#   1. action "list"     : shows, for each Deployment (frontend, backend, ai-service), its previous
+#                          versions (ReplicaSet revisions: image tag, change cause, date, still in ECR?).
+#                          Read-only.
+#   2. action "rollback" : pick the Deployment ("all" = the whole release) and the version (image tag
+#                          from the list; empty = the one before the current). The workflow changes the
+#                          tag in Git (charts/dusttrack/values-dev.yaml); Argo CD then performs a normal
+#                          rolling update. One service is pinned with image.<name>Tag; the next release
+#                          clears the pin.
+# GitOps: the cluster is never changed directly, so Git stays the source of truth. The tag must
+# still exist in ECR (the lifecycle policy keeps the last 20 images per repository).
 name: Rollback
 
 on:
   workflow_dispatch:
     inputs:
-      tag:
-        description: Image tag to roll back to (empty = previous release)
+      action:
+        description: "list = show previous versions of each deployment; rollback = apply"
+        type: choice
+        options: [list, rollback]
+        default: list
+      deployment:
+        description: "For rollback: which deployment (all = the whole release)"
+        type: choice
+        options: [all, frontend, backend, ai-service]
+        default: all
+      version:
+        description: "For rollback: image tag from the list, e.g. sha-9ed263a (empty = the previous one)"
         required: false
+        type: string
         default: ""
 
 permissions:
-  contents: write
-  id-token: write
+  contents: read
 
 env:
   AWS_REGION: ap-south-1
   NAMESPACE: dusttrack
   VALUES: charts/dusttrack/values-dev.yaml
 
-concurrency:
-  group: deploy-eks-dev
-  cancel-in-progress: false
-
 jobs:
+  list:
+    name: Previous versions of each deployment
+    if: inputs.action == 'list'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write # read-only cluster access (Kubernetes "view" in the app namespace)
+    steps:
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - run: aws eks update-kubeconfig --name "${{ vars.EKS_CLUSTER_NAME }}" --region "$AWS_REGION"
+      - name: List the revisions
+        run: |
+          rs="$(kubectl -n "$NAMESPACE" get rs -o json)"
+          {
+            echo "## Previous versions (newest first)"
+            for d in frontend backend ai-service; do
+              repo="dusttrack-${d%-service}"
+              cur="$(kubectl -n "$NAMESPACE" get "deployment/$d" -o jsonpath='{.metadata.annotations.deployment\.kubernetes\.io/revision}')"
+              ecr="$(aws ecr describe-images --repository-name "$repo" --query 'imageDetails[].imageTags[]' --output text | tr '\t' '\n')"
+              echo ""
+              echo "### $d"
+              echo "| revision | version (image tag) | first deployed (UTC) | change cause | in ECR | |"
+              echo "|---|---|---|---|---|---|"
+              jq -r --arg d "$d" '.items[]
+                  | select(.metadata.ownerReferences[0].name == $d)
+                  | [(.metadata.annotations["deployment.kubernetes.io/revision"] | tonumber),
+                     (.spec.template.spec.containers[0].image | split(":") | last),
+                     .metadata.creationTimestamp,
+                     (.metadata.annotations["kubernetes.io/change-cause"] // "")] | @tsv' <<< "$rs" \
+                | sort -t$'\t' -k1,1nr \
+                | while IFS=$'\t' read -r rev tag created cause; do
+                    inecr="no"; grep -qx "$tag" <<< "$ecr" && inecr="yes"
+                    mark=""; [ "$rev" = "$cur" ] && mark="**current**"
+                    echo "| $rev | \`$tag\` | ${created/T/ } | $cause | $inecr | $mark |"
+                  done
+            done
+            echo ""
+            echo "To roll back: Run workflow -> action **rollback**, choose the deployment and paste a version (in ECR = yes)."
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
   rollback:
+    name: Roll back ${{ inputs.deployment }} to ${{ inputs.version || 'the previous version' }}
+    if: inputs.action == 'rollback'
     runs-on: ubuntu-latest
     environment: eks-dev
     timeout-minutes: 30
+    permissions:
+      contents: write # commit the tag change (Argo CD deploys what is in Git)
+      id-token: write
+    concurrency:
+      group: deploy-eks-dev
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.ref_name }}
           fetch-depth: 0
           persist-credentials: true
-      - name: Change the released tag in Git
-        id: change
-        env:
-          WANTED: ${{ inputs.tag }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          CURRENT="$(sed -nE 's/^  tag: (.*)$/\1/p' "$VALUES")"
-          if [ -z "$WANTED" ]; then
-            LAST="$(git log -n1 --format=%H --grep '^release(dev): ' -- "$VALUES")"
-            [ -n "$LAST" ] || { echo "no release commit found"; exit 1; }
-            git revert --no-edit "$LAST"
-          else
-            [[ "$WANTED" =~ ^(sha-[0-9a-f]{7,40}|[0-9]+\.[0-9]+\.[0-9]+)$ ]] || { echo "invalid tag"; exit 1; }
-            sed -i -E "s/^  tag: .*/  tag: ${WANTED}/" "$VALUES"
-            sed -i -E "s/^changeCause: .*/changeCause: \"rollback to ${WANTED} by ${GITHUB_ACTOR}\"/" "$VALUES"
-            git commit -am "rollback(dev): ${CURRENT} -> ${WANTED}"
-          fi
-          TARGET="$(sed -nE 's/^  tag: (.*)$/\1/p' "$VALUES")"
-          echo "target=$TARGET" >> "$GITHUB_OUTPUT"
-          git push origin "HEAD:$GITHUB_REF_NAME"
-          echo "### Rollback ${CURRENT} -> ${TARGET} (commit \`$(git rev-parse --short HEAD)\`)" >> "$GITHUB_STEP_SUMMARY"
       - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
       - run: aws eks update-kubeconfig --name "${{ vars.EKS_CLUSTER_NAME }}" --region "$AWS_REGION"
+
+      - name: Work out the target version
+        id: target
+        env:
+          DEP: ${{ inputs.deployment }}
+          WANTED: ${{ inputs.version }}
+        run: |
+          [ -z "$WANTED" ] || [[ "$WANTED" =~ ^sha-[0-9a-f]{7,40}$ ]] || { echo "::error::Version must look like sha-1234abc"; exit 1; }
+          RELEASE="$(sed -nE 's/^  tag: (.*)$/\1/p' "$VALUES")"
+          if [ "$DEP" = all ]; then
+            deps="backend ai-service frontend"; keys="frontend backend ai"
+            CURRENT="$RELEASE"
+            if [ -z "$WANTED" ]; then # the release before the current one, from the Git release history
+              WANTED="$(git log --grep '^release(dev): ' --format=%s -- "$VALUES" \
+                | sed -nE 's/^release\(dev\): (sha-[0-9a-f]+).*/\1/p' | awk '!seen[$0]++' | grep -vx "$CURRENT" | head -1 || true)"
+            fi
+          else
+            deps="$DEP"; keys="${DEP%-service}"
+            CURRENT="$(kubectl -n "$NAMESPACE" get "deployment/$DEP" -o jsonpath='{.spec.template.spec.containers[0].image}')"
+            CURRENT="${CURRENT##*:}"
+            if [ -z "$WANTED" ]; then # the newest earlier revision of this deployment with a different tag
+              WANTED="$(kubectl -n "$NAMESPACE" get rs -o json | jq -r --arg d "$DEP" '.items[]
+                  | select(.metadata.ownerReferences[0].name == $d)
+                  | [(.metadata.annotations["deployment.kubernetes.io/revision"] | tonumber),
+                     (.spec.template.spec.containers[0].image | split(":") | last)] | @tsv' \
+                | sort -k1,1nr | awk -v c="$CURRENT" '$2 != c {print $2; exit}')"
+            fi
+          fi
+          [ -n "$WANTED" ] || { echo "::error::No earlier version found - run the workflow with action 'list'"; exit 1; }
+          [ "$WANTED" != "$CURRENT" ] || { echo "::error::$DEP already runs $WANTED"; exit 1; }
+          for k in $keys; do
+            aws ecr describe-images --repository-name "dusttrack-$k" --image-ids imageTag="$WANTED" >/dev/null \
+              || { echo "::error::dusttrack-$k:$WANTED is not in ECR (expired?). Pick a version with 'in ECR = yes'."; exit 1; }
+          done
+          echo "Rolling back $DEP: $CURRENT -> $WANTED (release tag $RELEASE)"
+          { echo "current=$CURRENT"; echo "wanted=$WANTED"; echo "release=$RELEASE"; echo "deps=$deps"; echo "key=$keys"; } >> "$GITHUB_OUTPUT"
+
+      - name: Change the version in Git
+        env:
+          DEP: ${{ inputs.deployment }}
+          CURRENT: ${{ steps.target.outputs.current }}
+          WANTED: ${{ steps.target.outputs.wanted }}
+          RELEASE: ${{ steps.target.outputs.release }}
+          KEY: ${{ steps.target.outputs.key }}
+        run: |
+          if [ "$DEP" = all ]; then
+            sed -i -E "s/^  tag: .*/  tag: ${WANTED}/" "$VALUES"
+            sed -i -E 's/^  (frontend|backend|ai)Tag: .*/  \1Tag: ""/' "$VALUES"
+          elif [ "$WANTED" = "$RELEASE" ]; then
+            sed -i -E "s/^  ${KEY}Tag: .*/  ${KEY}Tag: \"\"/" "$VALUES"   # back to the release: remove the pin
+          else
+            sed -i -E "s/^  ${KEY}Tag: .*/  ${KEY}Tag: \"${WANTED}\"/" "$VALUES"
+          fi
+          sed -i -E "s/^changeCause: .*/changeCause: \"rollback ${DEP} to ${WANTED} by ${GITHUB_ACTOR}\"/" "$VALUES"
+          git diff
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "rollback(dev): ${DEP} ${CURRENT} -> ${WANTED}"
+          for i in 1 2 3 4 5; do
+            git pull --rebase origin "$GITHUB_REF_NAME" && git push origin "HEAD:$GITHUB_REF_NAME" && break
+            [ "$i" = 5 ] && exit 1; sleep 5
+          done
+          echo "### Rollback of \`${DEP}\`: \`${CURRENT}\` -> \`${WANTED}\` (commit \`$(git rev-parse --short HEAD)\`)" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Wait for Argo CD to roll back
-        run: bash scripts/eks/wait-for-release.sh "${{ steps.change.outputs.target }}" 900
-      - name: History after
-        run: for d in frontend backend ai-service; do kubectl -n "$NAMESPACE" rollout history "deployment/$d" | tail -3; done
+        env:
+          DEPLOYMENTS: ${{ steps.target.outputs.deps }}
+        run: bash scripts/eks/wait-for-release.sh "${{ steps.target.outputs.wanted }}" 900
+
+      - name: State after
+        if: always()
+        run: |
+          {
+            echo '```'
+            kubectl -n "$NAMESPACE" get deploy -o custom-columns='DEPLOYMENT:.metadata.name,READY:.status.readyReplicas,IMAGE:.spec.template.spec.containers[0].image' 2>&1 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

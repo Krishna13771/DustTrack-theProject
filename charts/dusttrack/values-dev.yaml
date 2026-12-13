@@ -1,7 +1,7 @@
 # Environment: dev (EKS cluster dusttrack-dev, ap-south-1). Argo CD renders the chart with this file.
 # image.tag and changeCause are updated by the CI/CD pipeline (.github/workflows/pipeline.yml, job "release")
 # after the images are built, scanned and pushed: one commit per release, so "git log" is the release history
-# and "git revert" is a rollback.
+# and "git revert" is a rollback. The Rollback workflow can pin one service to an older tag (image.<name>Tag).
 aws:
   accountId: "862994312911"
   region: ap-south-1
@@ -10,4 +10,8 @@ secrets:
   secretsManagerKey: dusttrack/dev/app
 image:
   tag: sha-520bcff
+  # Per-service rollback pins (Rollback workflow); empty = use image.tag. The next release clears them.
+  frontendTag: ""
+  backendTag: ""
+  aiTag: ""
 changeCause: "CI push 520bcff by parth1234560"

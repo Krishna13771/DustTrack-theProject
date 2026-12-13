@@ -34,7 +34,7 @@ seven are used. Deliverables: **K8s manifests** (Helm chart), **cluster setup sc
    rollout and runs a smoke test through the load balancer; if it fails, it reverts the commit and Argo CD rolls back.
 5. **A user request.** Browser → WAF → ALB (HTTPS) → frontend pods → backend → AI service → Ollama → result saved → browser.
 6. **Operations.** HPA scales on CPU; failed pods are replaced; Container Insights, a dashboard and 8 alarms e-mail through SNS.
-7. **Cost and cleanup.** About USD 0.48/hour (Pricing Calculator: USD 346.61/month). After the demo, the **Destroy platform**
+7. **Cost and cleanup.** About USD 0.48/hour (Pricing Calculator: USD 346.61/month). After the demo, **Infrastructure → destroy**
    GitHub workflow (or `scripts/eks/down.sh`) deletes everything and writes a leftover check.
 
 ---
@@ -154,7 +154,7 @@ parameterised, environment-aware.* (Console-only solutions cannot score above *N
 
 **30-second answer:** "The whole platform is Terraform: 14 modules, 35 typed variables with validation, remote state in S3 with
 encryption, versioning and locking. `infra/environments/dev` and `prod` use the same modules with different values. One command
-creates it (`up.sh`), and one command or the Destroy platform button deletes it. The last full destroy removed 152 resources."
+creates it (`up.sh`), and one command or Infrastructure → destroy deletes it. The last full destroy removed 152 resources."
 
 **Show:** `infra/eks/main.tf` (module calls), `infra/environments/`, `terraform plan` showing no changes. Evidence:
 `evidence/03-terraform/`, `evidence/13-cleanup/`.
@@ -180,7 +180,7 @@ A: Checks tools and the AWS account, `terraform init` with the dev backend, `ter
 applies exactly that plan, configures kubectl and waits until the nodes and Argo CD's app are ready.
 
 **Q: How is destroy made safe and complete?**
-A: `down.sh` (or the Destroy workflow) deletes the app first so the controllers remove the ALB and EBS volumes, then runs `terraform
+A: `down.sh` (or Infrastructure → destroy) deletes the app first so the controllers remove the ALB and EBS volumes, then runs `terraform
 destroy`, then lists anything left with the project's tags. Typed confirmation, default branch only, and a required reviewer for the
 GitHub button.
 
@@ -208,9 +208,11 @@ through the ALB. If anything fails, it reverts the commit and Argo CD rolls back
 application dusttrack` (Synced/Healthy), `kubectl rollout history/undo`. Evidence: `evidence/05-cicd/`, `09-rolling-update/`, `10-rollback/`.
 
 **Q: How many workflows, and what does each do?**
-A: Four. **CI/CD** (on push): test → scan → build → push → release commit → Argo CD → verify → auto-revert on failure. **Infrastructure**
-(on Terraform changes): fmt, validate, Checkov; never touches AWS. **Rollback** (manual): reverts the last release or pins an older tag.
-**Destroy platform** (manual, typed confirmation and approval): deletes the whole stack.
+A: Four. **CI/CD** (on push): validate → scan → build → push → release commit → Argo CD → verify → auto-revert on failure.
+**Infrastructure**: check (fmt, validate, Checkov) on every Terraform change; manual *create* (plan → refuse destroy/replace → apply,
+which installs Argo CD → health-check script → starts CI/CD) and *destroy*, both with typed confirmation and approval.
+**Rollback** (manual): *list* shows each deployment's previous versions, *rollback* moves one deployment or the whole release to a
+chosen version through Git. **HPA test** (manual): CPU load in the pods, PASS/FAIL for scale-out and scale-in.
 
 **Q: How are artifacts versioned and stored?**
 A: Docker images in ECR, tagged `sha-<git commit>`, tags immutable, so a version always means the same bytes. Each build also produces
@@ -274,7 +276,7 @@ workflow uses a separate Terraform role limited to the project's services, regio
 keys or delete the state bucket, and only GitHub environment `infra-destroy` (with a required reviewer) can use it.
 
 **Q: Who runs Terraform, with what rights?**
-A: Today an IAM user (not root) with MFA, from my laptop, and never from CI except the approved Destroy workflow. A least-privilege
+A: Today an IAM user (not root) with MFA, from my laptop, and never from CI except the approved Infrastructure create/destroy actions. A least-privilege
 Terraform role exists (`infra/bootstrap`, applied 2026-12-13) and I've already run a read-only plan with it. Switching day-to-day
 Terraform to it is the next step; I didn't do it right before the demo because it changes the cluster's admin access.
 
@@ -352,7 +354,7 @@ demo (evidence of clean-up counts).
 
 **30-second answer:** "The Pricing Calculator estimate is USD 346.61 a month for 730 hours, which matches my own Price List API
 estimate of about USD 0.48 an hour. Nodes are a Free Tier type, there's one NAT gateway, every resource is tagged, and a USD 50
-budget alerts me. After the demo I press Destroy platform, which deletes everything and records the leftover check."
+budget alerts me. After the demo I run Infrastructure → destroy, which deletes everything and records the leftover check."
 
 **Show:** [COST_ESTIMATE.md](COST_ESTIMATE.md), the [public estimate](https://calculator.aws/#/estimate?id=4d19ba1af2deaf17ffea367a922a2de82f7833e7),
 `evidence/12-cost/` (PDF, CSV, screenshots), `evidence/13-cleanup/` (152 resources destroyed in the earlier run).
@@ -371,7 +373,7 @@ A: Terraform `default_tags` on every resource: `Project=dusttrack`, `Environment
 
 **Q: How do you prove cleanup?**
 A: The destroy writes `docs/evidence/13-cleanup/cleanup-<time>.txt` with what was left (should be only the state bucket and the
-Terraform role, kept on purpose). The Destroy workflow also uploads it as a run artifact.
+Terraform role, kept on purpose). Infrastructure → destroy also uploads it as a run artifact.
 
 **Q: Why not Spot or Fargate?**
 A: Spot can be interrupted and Ollama takes minutes to reload the model. Fargate doesn't support DaemonSets or EBS volumes, which
@@ -448,7 +450,7 @@ A: First within the region: managed database, S3 for photos, NAT per AZ, 3 AZs (
 Route 53 failover, ECR replication, Terraform applied to a second region from the same modules.
 
 **Q: What's IAM role vs user, and why roles?**
-A: A user has long-lived credentials; a role is assumed for short-lived credentials. CI, pods and the Destroy workflow all use roles,
+A: A user has long-lived credentials; a role is assumed for short-lived credentials. CI, pods and Infrastructure → destroy all use roles,
 so nothing long-lived can leak from them.
 
 **Q: S3 storage and encryption options?**

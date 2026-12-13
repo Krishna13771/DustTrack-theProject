@@ -153,7 +153,7 @@ More: [architecture](docs/ARCHITECTURE.md) · [platform decisions](docs/DESIGN_D
 | **terraform-aws-modules** (vpc 5.21, eks 20.37, iam 5.60) | Well-tested community modules for the VPC, the EKS cluster and the IRSA roles. | `modules/network`, `modules/cluster` |
 | **Helm, Kubernetes, TLS, Random providers** | Let Terraform install Helm charts, create namespaces/RBAC, generate the self-signed certificate and passwords. | `infra/eks/versions.tf` |
 | **S3 backend with lock file** | Keeps Terraform state remote, encrypted, versioned and locked against parallel runs. | `infra/eks/versions.tf` |
-| **Bash scripts** | One command each: `up.sh` (create the platform), `hpa-test.sh` (HPA test), `down.sh` (destroy + check, also run by the Destroy workflow). Building, pushing and deploying images is done only by CI/CD and Argo CD. | `scripts/eks/` |
+| **Bash scripts** | One command each: `up.sh` (create the platform), `hpa-test.sh` (HPA test), `down.sh` (destroy + check, also run by Infrastructure → destroy), `health-check.sh` (platform health, run by Infrastructure → create). Building, pushing and deploying images is done only by CI/CD and Argo CD. | `scripts/eks/` |
 | **AWS CLI** | Used by the scripts for kubeconfig, ECR login and the evidence and clean-up checks. | `scripts/eks/` |
 
 ### CI/CD, testing and security scanning
@@ -333,28 +333,39 @@ flowchart LR
 | 4 | **Build** (frontend, backend, ai in parallel) | sign in to AWS with **OIDC** (no keys) → `docker build` (amd64) → Trivy image gate → CycloneDX SBOM (artifact) → push `sha-<commit>` to ECR (immutable) → digest in the run summary | a fixable CRITICAL CVE |
 | 5 | **Release** (environment `eks-dev`, one at a time) | commit `image.tag: sha-<commit>` to `charts/dusttrack/values-dev.yaml` as `release(dev): sha-<commit>` (bot commit, does not retrigger) → OIDC → kubeconfig (read-only `view`) → `scripts/eks/wait-for-release.sh` waits until backend, ai-service and frontend run the new tag and their rollouts finish (15 min max) → smoke test `https://<ALB>/healthz` and `/api/health` → release report | rollout or smoke test fails → **`git revert`** of the release commit, push, wait for Argo CD to roll back; job stays red |
 
-**b) Infrastructure** ([infra.yml](.github/workflows/infra.yml)):
-* **check** (automatic on changes under `infra/`, or *Run workflow → action `check`*): `terraform fmt`, `validate` (platform and
-  bootstrap), Checkov on all Terraform. No AWS access.
-* **create**, the **one-click build**: *Actions → Infrastructure → Run workflow*, action `create`, type `create dusttrack-dev`, then
-  approve the run (GitHub environment `infra-create` with you as required reviewer). It signs in through OIDC as the Terraform role,
-  runs `terraform plan`, **refuses if anything would be destroyed or replaced**, applies (about 25 min), checks the cluster and
-  Argo CD, then starts the CI/CD pipeline, which builds the images into the new ECR; Argo CD deploys them. Personal values come
-  from the repository secrets `ALARM_EMAIL` and `DEMO_PASSWORDS` (HCL map `{inspector1="...", supervisor1="..."}`), both optional.
+**b) Infrastructure** ([infra.yml](.github/workflows/infra.yml)), *Actions → Infrastructure → Run workflow*, choose the action:
+* **check** (also automatic on every change under `infra/`): `terraform fmt`, `validate` (platform and bootstrap), Checkov on all
+  Terraform. No AWS access.
+* **create**, the **one-click build**, also used to **apply Terraform changes to the running platform** (it never deletes): type `create dusttrack-dev`, approve the run (GitHub environment `infra-create`, you as
+  required reviewer). Checks → OIDC sign-in as the Terraform role → `terraform plan` → **refuses if anything would be destroyed or
+  replaced** → `terraform apply` (about 25 min; this also installs **Argo CD** and its Application) →
+  [scripts/eks/health-check.sh](scripts/eks/health-check.sh) (nodes Ready, every add-on and Argo CD available, Secrets Manager
+  store valid, Argo CD application present) → starts the CI/CD pipeline, which builds the images; Argo CD deploys them. Personal
+  values come from the repository secrets `ALARM_EMAIL` and `DEMO_PASSWORDS` (HCL map `{inspector1="...", supervisor1="..."}`);
+  on an existing platform both are required (otherwise live values would change). On a running cluster the guard also refuses
+  any change to cluster admin access (EKS access entries), and the plan is listed in the run summary.
+* **destroy**, the **one-click teardown**: type `destroy dusttrack-dev`, approve the run (environment `infra-destroy`). Runs
+  `scripts/eks/down.sh`: deletes the Argo CD Application, deletes the app (the controllers remove the ALB and EBS volumes),
+  `terraform destroy` of everything in `infra/eks` (about 15-20 min), then a leftover check in the run summary and as an artifact.
+  Kept on purpose: the state bucket, the Terraform role and the GitHub OIDC provider (`infra/bootstrap`, so *create* works again)
+  and the separate legacy prototype. Afterwards set `EKS_DEPLOY_ENABLED=false`.
 
-**c) Rollback** ([rollback.yml](.github/workflows/rollback.yml)), manual (*Actions → Rollback → Run workflow*): with an empty `tag` it
-reverts the last `release(dev):` commit; with a tag (e.g. `sha-33e87f2`) it releases that tag. Argo CD deploys it; the workflow
-waits for the rollout.
+Both refuse a wrong confirmation text or another branch, and never run at the same time as a release or rollback.
 
-**d) Destroy platform** ([destroy.yml](.github/workflows/destroy.yml)), the **one-click teardown**: *Actions → Destroy platform →
-Run workflow*, choose `dev`, type `destroy dusttrack-dev`, then approve the run (GitHub environment `infra-destroy` with you as
-required reviewer). It signs in through OIDC as the Terraform role `dusttrack-terraform-deployer` (from `infra/bootstrap`, trusted
-only for this repository's `infra-destroy` environment) and runs `scripts/eks/down.sh`: deletes the Argo CD Application, deletes the
-app (the controllers remove the ALB and EBS volumes), `terraform destroy` of everything in `infra/eks` (about 15-20 min), then a
-leftover check shown in the run summary and saved as an artifact. It refuses to run on a wrong confirmation text or from another
-branch, and never runs at the same time as a release. Kept on purpose: the state bucket, the Terraform role and the GitHub OIDC provider
-(needed to build again) and the separate legacy prototype. Afterwards set `EKS_DEPLOY_ENABLED=false`; build again with the
-Infrastructure workflow (*create*) or `scripts/eks/up.sh`.
+**c) Rollback** ([rollback.yml](.github/workflows/rollback.yml)), *Actions → Rollback → Run workflow*, in two steps (GitHub cannot
+show a live list in the form):
+1. action **list**: for each Deployment (frontend, backend, ai-service) a table of its previous versions: revision, image tag,
+   date, change cause, whether the image is still in ECR, and which one is current. Read-only.
+2. action **rollback**: choose the **deployment** (`all` = the whole release, or one service) and paste a **version** from the list
+   (empty = the one before the current). The workflow changes the tag in Git (`charts/dusttrack/values-dev.yaml`; one service is
+   pinned with `image.<name>Tag`), Argo CD rolls it back with a normal rolling update, and the workflow waits for the rollout. The
+   next release clears any pin.
+
+**d) HPA test** ([hpa-test.yml](.github/workflows/hpa-test.yml)), *Actions → HPA test → Run workflow* (load seconds, default 180):
+runs [scripts/eks/hpa-test.sh](scripts/eks/hpa-test.sh), a CPU busy-loop inside the frontend and ai-service pods (`kubectl exec`,
+wrapped in `timeout`), and reports PASS/FAIL for scale-out (frontend 2 → up to 6, ai-service 2 → up to 4) and scale-in back to 2.
+About 10-15 minutes; the output is attached as an artifact. Kubernetes access: the CI role, which has `view` plus `pods/exec`
+(Role `hpa-tester`) in the app namespace only.
 
 Plus **Dependabot** ([.github/dependabot.yml](.github/dependabot.yml)): pull requests for updates of GitHub Actions, Docker base images, pip, npm and Terraform.
 
@@ -371,14 +382,14 @@ Plus **Dependabot** ([.github/dependabot.yml](.github/dependabot.yml)): pull req
 | Identity | AWS | Kubernetes |
 | --- | --- | --- |
 | Operator (`parth-terraform`, MFA) | everything (Terraform) | cluster admin |
-| Infrastructure *create* and Destroy workflows (`dusttrack-terraform-deployer`, OIDC, environments `infra-create` / `infra-destroy` only) | Terraform role: project services in ap-south-1 and project name prefixes only; cannot create IAM users/keys or delete the state bucket | cluster admin (creates the cluster; removes the app before `terraform destroy`) |
+| Infrastructure workflow, *create* and *destroy* (`dusttrack-terraform-deployer`, OIDC, environments `infra-create` / `infra-destroy` only) | Terraform role: project services in ap-south-1 and project name prefixes only; cannot create IAM users/keys or delete the state bucket | cluster admin (creates the cluster; removes the app before `terraform destroy`) |
 | CI (`dusttrack-dev-github-actions`, OIDC, this repo + 2 branches + `eks-dev` only) | push to 3 ECR repos, describe the cluster | **`view`** in `dusttrack` (read rollouts; no changes, no secrets) |
 | Argo CD (in cluster) | none | applies only this repo's chart into `dusttrack`; no cluster-wide kinds, no quota/limit/RBAC |
 | Controllers (IRSA) | each its own role: LB controller, External Secrets (one secret), EBS/EFS CSI, CloudWatch | their own service accounts |
 
 **One-time GitHub setup** (Settings → Secrets and variables → Actions → **Variables** → *Repository variables*):
 `AWS_DEPLOY_ROLE_ARN`, `EKS_CLUSTER_NAME` (from `terraform -chdir=infra/eks output`) and `EKS_DEPLOY_ENABLED=true`, plus an
-environment named `eks-dev`. Without them, test and scan jobs still run and build/release are skipped. For the create and Destroy buttons also:
+environment named `eks-dev`. Without them, test and scan jobs still run and build/release are skipped. For Infrastructure *create* / *destroy* also:
 variable `AWS_TERRAFORM_ROLE_ARN` (`terraform -chdir=infra/bootstrap output -raw terraform_role_arn`), environments
 `infra-create` and `infra-destroy` with yourself as required reviewer, and (optional) secrets `ALARM_EMAIL` and `DEMO_PASSWORDS`.
 
@@ -456,7 +467,7 @@ Trade-offs that were accepted, and why: [docs/UC07_SUBMISSION.md §7](docs/UC07_
 services/      frontend · backend · ai-service   (each with Dockerfile and tests)
 charts/        Helm chart dusttrack: Deployments, Services, Ingress, HPA, PDB, NetworkPolicies, PVCs, ExternalSecret
 infra/eks/     Terraform: 14 modules (network, cluster, cognito, waf, gitops/Argo CD, monitoring, governance, ...)
-scripts/eks/   up · render · wait-for-release · hpa-test · down · common (shared helpers)
+scripts/eks/   up · render · wait-for-release · health-check · hpa-test · down · common (shared helpers)
 .github/       pipeline (CI/CD) · rollback · infra checks · Dependabot
 tests/         end-to-end, integration and manifest validation
 docs/          guides, decisions, UC07 submission, recorded evidence

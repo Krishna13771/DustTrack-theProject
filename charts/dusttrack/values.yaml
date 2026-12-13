@@ -14,6 +14,11 @@ image:
   # Immutable tag of the release (sha-<commit>). Written to values-<env>.yaml by the CI/CD pipeline;
   # a new value is what makes Argo CD start a rolling update.
   tag: ""
+  # Optional per-service pins (set by the Rollback workflow, cleared by the next release): when set,
+  # that service runs this tag instead of image.tag.
+  frontendTag: ""
+  backendTag: ""
+  aiTag: ""
 
 # Recorded on each Deployment (kubernetes.io/change-cause) and shown by "kubectl rollout history".
 # Default: "deploy <image.tag>".

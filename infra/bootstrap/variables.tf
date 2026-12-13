@@ -34,7 +34,7 @@ variable "require_mfa" {
   default     = false
 }
 
-# ------------------------------------------------------------------ GitHub Actions (Destroy workflow)
+# ------------------------------------------------------------------ GitHub Actions (Infrastructure create / destroy)
 # The GitHub OIDC provider itself is created by the platform stack (infra/eks, modules/cicd); its ARN is
 # fixed per account, so this trust keeps working after a rebuild of the platform.
 variable "github_infra_environments" {

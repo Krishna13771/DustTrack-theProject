@@ -72,8 +72,8 @@ With `maxUnavailable: 0` the old pods keep serving while the new ones fail, so u
 
 ## 7. Rollback procedure
 
-* **Application (GitOps):** run the **Rollback** workflow in GitHub Actions (`.github/workflows/rollback.yml`: reverts the last
-  `release(dev):` commit or pins an earlier `sha-` tag), or `git revert <release commit>` and push; Argo CD deploys it.
+* **Application (GitOps):** run the **Rollback** workflow in GitHub Actions (`.github/workflows/rollback.yml`: action `list`
+  shows each Deployment's previous versions; action `rollback` moves one deployment or the whole release to a chosen version), or `git revert <release commit>` and push; Argo CD deploys it.
   Immediate, outside Git: `kubectl -n dusttrack rollout undo deployment/<name>` (or `--to-revision=N`); Argo CD then shows
   OutOfSync until Git is changed or the app is synced. Details: [GITOPS_ARGOCD.md](GITOPS_ARGOCD.md).
 * **Infrastructure:** revert the Terraform commit, `terraform plan`, review, `terraform apply`. State is versioned in S3, so a previous

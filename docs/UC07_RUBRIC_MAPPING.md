@@ -35,7 +35,7 @@ Gaps and their status: [ESE_UC07_GAP_ANALYSIS.md](ESE_UC07_GAP_ANALYSIS.md). Evi
 
 ## C. Infrastructure as Code and automation (10)
 
-* **What:** 14 Terraform modules, 35 typed variables (16 with validation rules), dev/prod environment files (`infra/environments/`), a bootstrap config for state and a least-privilege Terraform role (`infra/bootstrap/`, applied 2026-12-13, used by the Destroy platform workflow), S3 remote state (encrypted, versioned, S3-native locking), outputs consumed by
+* **What:** 14 Terraform modules, 35 typed variables (16 with validation rules), dev/prod environment files (`infra/environments/`), a bootstrap config for state and a least-privilege Terraform role (`infra/bootstrap/`, applied 2026-12-13, used by the Infrastructure workflow, create / destroy), S3 remote state (encrypted, versioned, S3-native locking), outputs consumed by
   scripts; one command to create (`up.sh`), one to destroy (`down.sh`, with a leftover check).
 * **Why:** repeatable, reviewable infrastructure; create and destroy on demand to control cost.
 * **Where:** `infra/eks/`, `scripts/eks/`.

@@ -122,7 +122,7 @@ Tool: **GitHub Actions**, file [`.github/workflows/pipeline.yml`](../.github/wor
 | 3 | **Build, scan and push** (×3) | builds each image, Trivy blocks any fixable CRITICAL vulnerability, creates an SBOM, pushes `sha-<commit>` to ECR | nothing is deployed |
 | 4 | **Release (GitOps)** | commits the new tag to `charts/dusttrack/values-dev.yaml`; **Argo CD** in the cluster sees the commit (≤ 60 s), renders the Helm chart and does the rolling update; CI waits (read-only) for the new image and the rollout, then smoke-tests `/healthz` and `/api/health` through the ALB | **automatic `git revert`** of the release commit → Argo CD rolls back to the last good version |
 
-Plus `infra.yml` (Terraform fmt, validate, Checkov) on every infra change, and `rollback.yml` (one-click manual rollback: reverts the last release commit or pins an earlier tag).
+Plus `infra.yml` (Terraform fmt, validate, Checkov) on every infra change, plus manual *create* / *destroy* of the whole platform, `rollback.yml` (list each deployment's versions, then roll one deployment or the release back) and `hpa-test.yml` (HPA scale-out/scale-in test).
 
 **Push vs pull, in one sentence:** CI never touches the cluster's workloads; it writes the desired version to Git, and Argo CD
 inside the cluster pulls it (GitOps). Full explanation and the rollback demos: [GITOPS_ARGOCD.md](GITOPS_ARGOCD.md).

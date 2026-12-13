@@ -11,7 +11,9 @@ helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version }}
 {{- $name := index . 1 -}}
 {{- $v := $root.Values -}}
 {{- $registry := $v.image.registry | default (printf "%s.dkr.ecr.%s.amazonaws.com" (required "aws.accountId is required" $v.aws.accountId) (required "aws.region is required" $v.aws.region)) -}}
-{{- printf "%s/dusttrack-%s:%s" $registry $name (required "image.tag is required (sha-<commit>)" $v.image.tag) -}}
+{{- /* A per-service pin (image.<name>Tag, set by the Rollback workflow) wins over the release tag. */ -}}
+{{- $tag := index $v.image (printf "%sTag" $name) | default (required "image.tag is required (sha-<commit>)" $v.image.tag) -}}
+{{- printf "%s/dusttrack-%s:%s" $registry $name $tag -}}
 {{- end -}}
 
 {{- define "dusttrack.changeCause" -}}
