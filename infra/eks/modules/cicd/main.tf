@@ -29,6 +29,7 @@ locals {
 }
 
 data "aws_iam_policy_document" "trust" {
+  #checkov:skip=CKV_AWS_358:False positive. The sub condition is pinned to this exact repo with GitHub immutable ids (repo:<owner>@<id>/<repo>@<id>:ref|environment:...); Checkov repo regex does not accept the "@<id>" form. No wildcard owner/repo, no pull_request subject.
   statement {
     actions = ["sts:AssumeRoleWithWebIdentity"]
     principals {
