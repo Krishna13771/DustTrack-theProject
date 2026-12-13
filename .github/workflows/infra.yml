@@ -7,7 +7,10 @@
 #           destroyed or replaced, and any change to cluster admin access on a running cluster -> terraform apply (about 25 min; this also installs Argo CD and
 #           its Application) -> scripts/eks/health-check.sh (nodes, add-ons, Argo CD) -> start the
 #           CI/CD pipeline, which builds the images; Argo CD then deploys them.
-#   destroy type "destroy dusttrack-dev": scripts/eks/down.sh (Argo CD application -> app, ALB and
+#           Reports first what already exists: "Platform already created" and "RDS already exists" (kept
+#           as it is). A missing RDS is created new, or restored from a snapshot (input restore_snapshot).
+#   destroy type "destroy dusttrack-dev": asks rds_final_snapshot (yes = snapshot kept, restorable;
+#           no = database, standby and backups deleted for good), then scripts/eks/down.sh (Argo CD application -> app, ALB and
 #           volumes -> terraform destroy) and a leftover report. Keeps the state bucket, the Terraform
 #           role and the GitHub OIDC provider (infra/bootstrap), so "create" works again afterwards.
 #
@@ -35,6 +38,16 @@ on:
         default: check
       confirm:
         description: "For create / destroy - type exactly: create dusttrack-dev  or  destroy dusttrack-dev"
+        required: false
+        type: string
+        default: ""
+      rds_final_snapshot:
+        description: "For destroy - keep a final snapshot of the RDS database? (yes = data can be restored later)"
+        type: choice
+        options: ["yes", "no"]
+        default: "yes"
+      restore_snapshot:
+        description: "For create, only when RDS does not exist yet - restore from snapshot: empty = new empty database, latest = newest final snapshot, or a snapshot id"
         required: false
         type: string
         default: ""
@@ -117,8 +130,10 @@ jobs:
           terraform_version: 1.14.7
           terraform_wrapper: false
 
-      - name: Is the platform already created?
+      - name: Is the platform (and RDS) already created?
         id: status
+        env:
+          RESTORE: ${{ inputs.restore_snapshot }}
         run: |
           terraform -chdir=infra/eks init -input=false -reconfigure -backend-config="../environments/${TF_ENV}/backend.hcl"
           existing="$(terraform -chdir=infra/eks state list | wc -l)"
@@ -146,9 +161,49 @@ jobs:
             echo "## New platform: creating dusttrack-${TF_ENV} from scratch" >> "$GITHUB_STEP_SUMMARY"
           fi
 
+          # The database (Amazon RDS for PostgreSQL): already there, or to be created (optionally from a snapshot).
+          DB="dusttrack-${TF_ENV}"
+          if rds="$(aws rds describe-db-instances --db-instance-identifier "$DB" --region "$AWS_REGION" \
+                 --query 'DBInstances[0].[DBInstanceStatus,EngineVersion,MultiAZ,DBInstanceClass,InstanceCreateTime]' --output text 2>/dev/null)"; then
+            read -r st ver maz cls created <<< "$rds"
+            echo "::notice title=RDS already exists::RDS $DB already exists ($st, PostgreSQL $ver, $cls, Multi-AZ $maz) - it is kept as it is; nothing is re-created."
+            {
+              echo ""
+              echo "## RDS already exists"
+              echo "| | |"
+              echo "|---|---|"
+              echo "| Instance | \`$DB\` |"
+              echo "| Status | **$st** |"
+              echo "| Engine | PostgreSQL $ver |"
+              echo "| Class / Multi-AZ | $cls / $maz |"
+              echo "| Created | ${created%%.*} |"
+            } >> "$GITHUB_STEP_SUMMARY"
+            [ -z "$RESTORE" ] || echo "::warning title=Restore ignored::restore_snapshot='$RESTORE' is ignored: RDS $DB already exists (a snapshot is only used when the database is created)."
+          else
+            snap=""
+            if [ "$RESTORE" = latest ]; then
+              snap="$(aws rds describe-db-snapshots --snapshot-type manual --region "$AWS_REGION" \
+                --query "reverse(sort_by(DBSnapshots[?starts_with(DBSnapshotIdentifier,'${DB}-final-') && Status=='available'],&SnapshotCreateTime))[0].DBSnapshotIdentifier" --output text)"
+              [ "$snap" != None ] && [ -n "$snap" ] || { echo "::error::restore_snapshot=latest, but there is no final snapshot of $DB. Nothing was changed."; exit 1; }
+            elif [ -n "$RESTORE" ]; then
+              snap="$RESTORE"
+              aws rds describe-db-snapshots --db-snapshot-identifier "$snap" --region "$AWS_REGION" >/dev/null \
+                || { echo "::error::Snapshot '$snap' not found. Nothing was changed."; exit 1; }
+            fi
+            echo "restore=$snap" >> "$GITHUB_OUTPUT"
+            if [ -n "$snap" ]; then
+              echo "::notice title=RDS will be restored::RDS $DB does not exist - it will be created from snapshot $snap (Multi-AZ PostgreSQL, about 15 minutes)."
+              echo "## RDS: will be restored from snapshot \`$snap\`" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::notice title=RDS will be created::RDS $DB does not exist - a new empty database will be created (Multi-AZ PostgreSQL, about 15 minutes)."
+              echo "## RDS: will be created (new, empty)" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+
       - name: Terraform plan
         env:
           EXISTING: ${{ steps.status.outputs.existing }}
+          RESTORE: ${{ steps.status.outputs.restore }}
           ALARM_EMAIL: ${{ secrets.ALARM_EMAIL }}
           DEMO_PASSWORDS: ${{ secrets.DEMO_PASSWORDS }}
         run: |
@@ -161,6 +216,7 @@ jobs:
           fi
           [ -z "$ALARM_EMAIL" ] || export TF_VAR_alarm_email="$ALARM_EMAIL"
           [ -z "$DEMO_PASSWORDS" ] || export TF_VAR_demo_passwords="$DEMO_PASSWORDS"
+          [ -z "$RESTORE" ] || export TF_VAR_db_restore_snapshot_identifier="$RESTORE"
           terraform -chdir=infra/eks plan -input=false -no-color -var-file="../environments/${TF_ENV}/terraform.tfvars" -out=create.tfplan
 
       - name: Plan guard (no destroy or replace; cluster admin access untouched)
@@ -172,13 +228,17 @@ jobs:
           count() { jq "[.resource_changes[]? | select($1)] | length" plan.json; }
           adds=$(count '.change.actions == ["create"]')
           changes=$(count '.change.actions == ["update"]')
-          deletes=$(count '.change.actions | index("delete")')
+          # A Secrets Manager secret *version* cannot be edited: changing its content always "replaces" it
+          # (a new version is written, the secret itself stays). That is the only replacement allowed.
+          SAFE='.type == "aws_secretsmanager_secret_version" and (.change.actions == ["delete","create"] or .change.actions == ["create","delete"])'
+          deletes=$(count "(.change.actions | index(\"delete\")) and ($SAFE | not)")
+          newversions=$(count "$SAFE")
           moves=$(count '.previous_address != null')
           # Cluster admin access (EKS access entries / policy associations) may only be created on a new platform.
           admin=$(count '(.type == "aws_eks_access_entry" or .type == "aws_eks_access_policy_association") and (.change.actions != ["no-op"]) and (.change.actions != ["read"])')
           {
             echo "### Plan"
-            echo "Requested by @${GITHUB_ACTOR} in run ${GITHUB_RUN_ID}: **${adds} to add, ${changes} to change, ${deletes} to destroy or replace, ${moves} renamed in state**"
+            echo "Requested by @${GITHUB_ACTOR} in run ${GITHUB_RUN_ID}: **${adds} to add, ${changes} to change, ${deletes} to destroy or replace, ${moves} renamed in state, ${newversions} new secret version(s)**"
             echo '```'
             jq -r '.resource_changes[]? | select(.change.actions != ["no-op"] and .change.actions != ["read"]) | "\(.change.actions | join("/"))  \(.address)"' plan.json
             jq -r '.resource_changes[]? | select(.previous_address != null) | "moved   \(.previous_address) -> \(.address)"' plan.json
@@ -192,7 +252,7 @@ jobs:
             echo "::error::The plan would change cluster admin access on the running cluster. Nothing was applied."
             exit 1
           fi
-          if [ $((adds + changes + moves)) -eq 0 ]; then
+          if [ $((adds + changes + moves + newversions)) -eq 0 ]; then
             echo "::notice title=Nothing to do::dusttrack-${TF_ENV} is already created and matches Git. Nothing was applied."
             echo "**Already created and up to date - nothing to apply.**" >> "$GITHUB_STEP_SUMMARY"
             echo "apply=false" >> "$GITHUB_OUTPUT"
@@ -297,6 +357,31 @@ jobs:
         run: |
           aws eks update-kubeconfig --name "$CLUSTER" --region "$AWS_REGION"
           kubectl get nodes
+
+      - name: RDS final snapshot (your choice - rds_final_snapshot)
+        env:
+          KEEP: ${{ inputs.rds_final_snapshot }}
+        run: |
+          DB="dusttrack-${TF_ENV}"
+          if ! aws rds describe-db-instances --db-instance-identifier "$DB" --region "$AWS_REGION" >/dev/null 2>&1; then
+            echo "No RDS instance $DB - nothing to snapshot." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0
+          fi
+          if [ "$KEEP" != "yes" ]; then
+            echo "::warning title=No final snapshot::rds_final_snapshot=no - RDS $DB, its Multi-AZ standby and all automated backups are deleted for good."
+            echo "**RDS:** no final snapshot (your choice) - the database and its backups are deleted completely." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          SNAP="${DB}-final-$(date -u +%Y%m%d-%H%M)"
+          echo "Taking final snapshot $SNAP (the database keeps running until Terraform deletes it)"
+          aws rds create-db-snapshot --db-instance-identifier "$DB" --db-snapshot-identifier "$SNAP" --region "$AWS_REGION" \
+            --tags Key=Project,Value=dusttrack Key=Purpose,Value=final-snapshot >/dev/null
+          aws rds wait db-snapshot-available --db-snapshot-identifier "$SNAP" --region "$AWS_REGION"
+          size="$(aws rds describe-db-snapshots --db-snapshot-identifier "$SNAP" --region "$AWS_REGION" --query 'DBSnapshots[0].AllocatedStorage' --output text)"
+          echo "::notice title=Final snapshot kept::$SNAP (restore it with Infrastructure -> create, restore_snapshot = latest)."
+          {
+            echo "**RDS final snapshot kept:** \`$SNAP\` (${size} GiB allocated; billed only for the data, a few cents a month)."
+            echo "Restore: Infrastructure -> create with restore_snapshot = \`latest\` (or this id). Delete it in the RDS console when no longer needed."
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Destroy (scripts/eks/down.sh)
         env:

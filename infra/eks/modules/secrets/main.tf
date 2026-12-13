@@ -13,10 +13,16 @@ resource "random_password" "internal_api_token" {
   special = false
 }
 
+# Password of the application's PostgreSQL role (created by the db-setup Job; not the RDS master).
+resource "random_password" "db_app" {
+  length  = 40
+  special = false
+}
+
 resource "aws_secretsmanager_secret" "app" {
   #checkov:skip=CKV2_AWS_57:No rotation Lambda; rotating AUTH_SECRET would sign every user out. Rotate by re-applying (taint random_password).
   name                    = var.secret_name
-  description             = "DustTrack application secrets (internal API token, JWT key, Cognito ids, demo passwords)"
+  description             = "DustTrack application secrets (internal API token, JWT key, Cognito ids, demo passwords, database)"
   kms_key_id              = var.kms_key_arn
   recovery_window_in_days = 0 # immediate deletion on destroy, so the demo can be rebuilt with the same name
 }
@@ -33,5 +39,11 @@ resource "aws_secretsmanager_secret_version" "app" {
     # Not secret; delivered with the rest so CI needs no extra variables.
     COGNITO_USER_POOL_ID = var.cognito_user_pool_id
     COGNITO_CLIENT_ID    = var.cognito_client_id
+    # Application database (Amazon RDS for PostgreSQL, modules/database)
+    DB_HOST     = var.db_host
+    DB_PORT     = tostring(var.db_port)
+    DB_NAME     = "dusttrack"
+    DB_USER     = "dusttrack_app"
+    DB_PASSWORD = random_password.db_app.result
   })
 }

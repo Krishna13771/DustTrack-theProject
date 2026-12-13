@@ -75,3 +75,12 @@ output "argocd_ui" {
   value       = var.enable_gitops ? "kubectl -n argocd port-forward svc/argocd-server 8080:443  ->  https://localhost:8080  (user admin; password: kubectl -n argocd get secret argocd-initial-admin-secret -o jsonpath='{.data.password}' | base64 -d)" : "Argo CD disabled"
 }
 
+output "rds_identifier" {
+  description = "RDS instance identifier"
+  value       = module.database.identifier
+}
+
+output "rds_endpoint" {
+  description = "RDS endpoint (private; reachable from the cluster only)"
+  value       = "${module.database.address}:${module.database.port}"
+}

@@ -35,7 +35,7 @@ The brief (UC07, *Microservice Deployment on Amazon EKS*) asks for five things. 
 5. **Everything is code.** One command builds the whole platform, one destroys it. Nothing was clicked together in the console.
 6. **Security by default.** No passwords or AWS keys in code; private nodes; firewall in front; pods may only talk to their next hop.
 7. **Proof.** Live demo + recorded evidence: zero failed requests during updates, autoscaling 2 → 5 → 2, self-healing, rollback.
-8. **Honest limits and next steps.** AI is slow on CPU (no GPU allowed on the account), SQLite allows one backend replica.
+8. **Honest limits and next steps.** AI is slow on CPU (no GPU allowed on the account), RDS Multi-AZ adds about USD 36/month.
 
 ## 3. How a request flows (draw this on the board)
 
@@ -43,7 +43,7 @@ The brief (UC07, *Microservice Deployment on Amazon EKS*) asks for five things. 
 Browser ──HTTPS──▶ AWS WAF ──▶ Application Load Balancer ──▶ frontend pod (Nginx + React)
                                                                     │  /api/*
                                                                     ▼
-                         Amazon Cognito ◀── verify token ── backend pod (FastAPI) ──▶ EFS (photos), EBS (SQLite)
+                         Amazon Cognito ◀── verify token ── backend pod (FastAPI) ──▶ EFS (photos), RDS (PostgreSQL)
                                                                     │  "assess this photo"
                                                                     ▼
                                                      ai-service pod (FastAPI) ──▶ Ollama pod (Qwen2.5-VL-3B)
@@ -56,7 +56,7 @@ Say it in words:
    frontend pod.
 3. **Nginx** in the frontend pod forwards `/api/*` to the **backend**. The browser only ever talks to one address.
 4. The backend **verifies the token** (signature, issuer, audience, expiry, role), checks that the file is a real image, saves it on
-   **EFS** and creates an inspection in **SQLite** with status *PROCESSING*.
+   **EFS** and creates an inspection in **RDS (PostgreSQL)** with status *PROCESSING*.
 5. The backend asks the **AI service** to assess it. The AI service reads the photo from EFS (shared storage) and sends it to
    **Ollama**, which runs the vision model and answers in JSON.
 6. The AI service validates the JSON against a schema. The backend computes the **priority score** (a fixed, explainable formula) and
@@ -78,7 +78,7 @@ Explain it from the outside in:
 | Identity | **Cognito** user pool with `inspector` and `supervisor` groups | real sign-in, roles come from groups |
 | Secrets | **Secrets Manager** + **External Secrets Operator** → Kubernetes Secret | no secrets in Git or in images |
 | Encryption | **KMS** customer-managed keys for Kubernetes secrets, Secrets Manager, EFS, logs, CloudTrail, SNS | everything at rest is encrypted with keys we control |
-| Storage | **EFS** (photos, shared by backend and AI service), **EBS gp3** (SQLite 5 GiB, model 20 GiB) | EFS can be mounted by many pods; EBS by one |
+| Storage | **EFS** (photos, shared by backend and AI service), **EBS gp3** (model 20 GiB), **RDS PostgreSQL** Multi-AZ (data) | EFS can be mounted by many pods; EBS by one |
 | Images | **ECR**, 3 repositories, immutable tags, scan on push | a tag always means the same image |
 | Observability | **CloudWatch** Container Insights, dashboard, 8 alarms → **SNS** e-mail; **CloudTrail**; **AWS Budget** | we see problems and costs before users do |
 | Permissions | IAM: node role, **IRSA** role per controller, **GitHub OIDC** role for CI | each component gets only the permissions it needs, no stored keys |
@@ -102,7 +102,7 @@ platform, monitoring, governance`), 35 input variables (16 with validation rules
 | ResourceQuota + LimitRange | managed by **Terraform** (platform module) | caps the namespace's CPU/memory and sets default limits |
 | Pod Security Admission | namespace label: enforce `baseline`, audit `restricted` | rejects privileged pods |
 
-**Update strategies:** frontend and ai-service use `RollingUpdate`; backend and Ollama use `Recreate`, because their EBS volume
+**Update strategies:** frontend, ai-service and backend use `RollingUpdate`; Ollama uses `Recreate`, because its EBS volume
 (ReadWriteOnce) can be attached to only one pod at a time, so an update of those two has a short gap.
 
 **Zero-downtime updates of the frontend needed four things** (a strong point to explain):
@@ -184,7 +184,7 @@ every request's status code.
 | Checks | Helm lint, kubeconform, Trivy, Checkov Terraform 130 passed / 0 failed |
 | Monitoring | 8 alarms → SNS e-mail, dashboard, Container Insights, CloudTrail |
 | AI time | ~2–3 min per photo on CPU (seconds on a GPU) |
-| Cost | ≈ **USD 0.48/hour** (~$11.5/day) while running, $0 after `down.sh` |
+| Cost | ≈ **USD 0.52/hour** (~$12.5/day, incl. RDS Multi-AZ) while running, $0 after `down.sh` |
 
 ## 10. Problems we hit and how we solved them
 
@@ -207,7 +207,7 @@ Examiners love these. Each one shows you understand the system, not only that it
 ## 11. Honest limits (say them before you are asked)
 
 - **AI is slow (~2–3 min/photo)**: CPU-only nodes; a GPU node would take seconds but is not allowed on this account.
-- **Backend and Ollama are single replicas**: SQLite allows one writer; the code already has the adapter interfaces for DynamoDB/RDS + S3.
+- **Ollama is a single replica** (one model volume, CPU only). The backend scales 2-4 on Amazon RDS.
 - **Self-signed certificate**: there is no domain name, so the browser shows a warning.
 - **One environment** (`dev`); production would add staging/prod, a private API endpoint and image signing.
 - **The model gives a visual assessment only**, never a PM2.5 or air-quality measurement.

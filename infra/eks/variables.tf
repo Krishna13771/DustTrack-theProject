@@ -289,3 +289,27 @@ variable "enable_cluster_creator_admin_permissions" {
   type        = bool
   default     = true
 }
+
+# ------------------------------------------------------------------ database (Amazon RDS for PostgreSQL)
+variable "db_instance_class" {
+  description = "RDS instance class"
+  type        = string
+  default     = "db.t4g.micro"
+}
+
+variable "db_multi_az" {
+  description = "Multi-AZ standby with automatic failover"
+  type        = bool
+  default     = true
+}
+
+variable "db_restore_snapshot_identifier" {
+  description = "Create the database from this snapshot (a final snapshot kept by Destroy); empty = new database. Only used when the database is created."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.db_restore_snapshot_identifier == "" || can(regex("^[a-zA-Z][a-zA-Z0-9-]{0,254}$", var.db_restore_snapshot_identifier))
+    error_message = "db_restore_snapshot_identifier must be an RDS snapshot identifier (letters, digits, hyphens)."
+  }
+}

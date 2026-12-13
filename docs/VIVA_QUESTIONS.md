@@ -14,7 +14,7 @@ container runtime and actually run pods. In DustTrack: 2 × m7i-flex.large nodes
 
 **3. Managed node group vs self-managed nodes vs Fargate?**
 Managed node group: AWS creates the Auto Scaling group and launch template, drains nodes on upgrades. Self-managed: you do all of that.
-Fargate: no nodes, one micro-VM per pod, but no DaemonSets, no EBS volumes. I need EBS (model, SQLite) and DaemonSets (CloudWatch agent), so managed nodes.
+Fargate: no nodes, one micro-VM per pod, but no DaemonSets, no EBS volumes. I need EBS (model) and DaemonSets (CloudWatch agent), so managed nodes.
 
 **4. Pod, ReplicaSet, Deployment?**
 A pod is one or more containers sharing network and volumes. A ReplicaSet keeps N identical pods running. A Deployment manages
@@ -66,7 +66,7 @@ Every 15 s it reads pod CPU from metrics-server and computes `desired = ceil(cur
 60 % target, 2-6 replicas; AI service: 2-4. Scale-down has a 120 s stabilisation window to avoid flapping. Recorded: 2 → 5 → 2.
 
 **15. Why doesn't HPA scale the backend or Ollama?**
-Backend uses SQLite on a ReadWriteOnce EBS volume: one writer only. Ollama loads one model per pod from a RWO volume and is CPU-bound;
+Backend: scales 2-4 (its data is in Amazon RDS). Ollama loads one model per pod from a RWO volume and is CPU-bound;
 more replicas would need more nodes (or GPUs). Both are documented limitations with a clear next step (RDS/DynamoDB + S3).
 
 **16. Why do requests matter for HPA?**
@@ -128,7 +128,7 @@ AWS managed rule groups (IP reputation, known bad inputs, common rule set) and a
 ## Storage
 
 **30. EFS vs EBS?**
-EBS: block storage, one AZ, attached to one node (ReadWriteOnce), fast; used for SQLite and the model. EFS: NFS, multi-AZ, many pods
+EBS: block storage, one AZ, attached to one node (ReadWriteOnce), fast; used for the model. EFS: NFS, multi-AZ, many pods
 at once (ReadWriteMany); used for photos that the backend writes and the AI service reads.
 
 ## Terraform
@@ -156,14 +156,14 @@ Fluent Bit into `/aws/containerinsights/<cluster>/application`.
 ## Well-Architected, cost and trade-offs
 
 **36. Biggest cost drivers and how you control them?**
-Nodes, EKS control plane, NAT gateway (≈ USD 0.48/hour in total). Controls: Free Tier node type, single NAT, Budget alerts, tags, and destroying the stack after the demo.
+Nodes, EKS control plane, NAT gateway (≈ USD 0.48/hour) plus RDS Multi-AZ (≈ USD 0.05/hour). Controls: Free Tier node type, single NAT, Budget alerts, tags, and destroying the stack after the demo.
 
 **37. Why is AI inference slow?**
 3B vision model on 2 vCPUs (1 physical core) without a GPU: ≈ 1,600 prompt tokens and ≈ 5 tokens/s of output, ≈ 2 minutes. A GPU node
 would cut it to seconds but is not available on this account. Image downscaling did not help because Ollama uses a fixed image-token budget.
 
 **38. What would you change for production?**
-RDS or DynamoDB + S3 instead of SQLite/EFS (then scale the backend), a GPU node group or a managed model endpoint, one NAT per AZ, a real
+S3 instead of EFS for photos, a GPU node group or a managed model endpoint, one NAT per AZ, a real
 domain with an ACM certificate, a private API endpoint, image signing with admission control, and separate staging/prod environments.
 
 **39. Why EKS rather than ECS for this?**
@@ -195,7 +195,7 @@ After the release commit, CI waits (up to 15 minutes) until Argo CD has rolled t
 (`kubectl rollout status`), then a smoke test calls `/healthz` and `/api/health` through the ALB. If either fails, the job
 `git revert`s the release commit and Argo CD deploys the previous tag. Frontend and ai-service use
 `maxUnavailable: 0`, so their old pods are never removed before new ones are ready and users keep being served (recorded: failed
-deploy with a missing image tag, `evidence/10-rollback`). The backend uses `Recreate` (its SQLite volume can attach to one pod only),
+deploy with a missing image tag, `evidence/10-rollback`). The backend now uses a rolling update with 2+ pods (database in RDS),
 so a backend change has a short API gap. There is also a manual `rollback.yml` workflow (list versions per deployment, then roll back one deployment or the whole release).
 
 ## More Kubernetes, AWS and design questions
@@ -241,10 +241,11 @@ In the API a Secret is only base64-encoded - anyone who may read it sees the val
 Secrets in etcd with a KMS key, (2) RBAC: app pods do not mount a service-account token, and the CI role is limited to the namespace,
 (3) the source of truth is Secrets Manager, synced by External Secrets, so nothing secret is in Git.
 
-**52. Why does the backend have only one replica?**
-It stores data in SQLite, which allows one writer, on an EBS volume that can attach to one node (ReadWriteOnce). Two replicas would
-corrupt or fail to mount the database. So it uses `Recreate` and is restarted by Kubernetes if it dies, with a short API gap. The fix
-is a shared database (RDS or DynamoDB); the repository layer already abstracts storage.
+**52. Why did the backend move from SQLite to RDS, and what changed?**
+SQLite on a ReadWriteOnce EBS volume allowed one backend pod only (`Recreate`, a short API gap on every release). Since 2026-12-14
+the data is in Amazon RDS for PostgreSQL, Multi-AZ: the backend is stateless, runs 2-4 replicas (HPA, PDB, rolling updates without
+a gap), and the database has managed backups (7 days) and automatic failover. Credentials: an app role with its own password in
+Secrets Manager; the master password is managed and rotated by RDS. The old data was imported once by the db-setup Job.
 
 **53. Why does Ollama have only one replica?**
 The model (3.2 GB) lives on a ReadWriteOnce EBS volume and needs ~5 GiB RAM; a second replica would need its own copy and would not
@@ -341,7 +342,7 @@ and the next plan showed only the two Helm releases still missing, which I appli
 ## Application changes (added 2026-12-13)
 
 **70. Why are the backend and the AI service two services and not one?**
-They do different work. The backend answers many fast requests (sign-in, roads, uploads, SQLite); one AI assessment takes minutes
+They do different work. The backend answers many fast requests (sign-in, roads, uploads, database); one AI assessment takes minutes
 and a full CPU. Separate, a slow or crashed AI never blocks sign-in or dashboards (the inspection becomes `FAILED` and can be
 retried), each has its own replicas, HPA, resource limits and release, and the AI service never touches the database or user
 accounts; NetworkPolicies let only the backend call it and only it call Ollama. The cost is one more image, deployment and network
@@ -349,7 +350,7 @@ hop; for a small app one service would also work, but slow, heavy AI work is exa
 
 **71. Who decides which roads are inspected?**
 Supervisors. `POST /api/segments` is supervisor-only (403 for inspectors, 401 without a token), validates the input, rejects a
-duplicate name in the same ward with 409 `SEGMENT_EXISTS`, and assigns the next id (`SEG-0xx`) inside one SQLite transaction. The
+duplicate name in the same ward with 409 `SEGMENT_EXISTS`, and assigns the next id (`SEG-0xx`) inside one PostgreSQL transaction holding an advisory lock (safe with several backend pods). The
 inspector's list tags roads with no inspection yet as *To inspect*.
 
 **72. The first photo used to fail. Why, and what did you change?**

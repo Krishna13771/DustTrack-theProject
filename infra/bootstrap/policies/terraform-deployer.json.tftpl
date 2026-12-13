@@ -17,6 +17,7 @@
         "wafv2:*",
         "acm:*",
         "cognito-idp:*",
+        "rds:*",
         "elasticloadbalancing:Describe*",
         "tag:GetResources"
       ],
@@ -34,6 +35,13 @@
       "Effect": "Allow",
       "Action": "secretsmanager:*",
       "Resource": "arn:aws:secretsmanager:${region}:${account_id}:secret:dusttrack/*"
+    },
+    {
+      "Sid": "RdsManagedMasterPasswordSecret",
+      "Effect": "Allow",
+      "Action": ["secretsmanager:CreateSecret", "secretsmanager:TagResource", "secretsmanager:DescribeSecret",
+                 "secretsmanager:RotateSecret", "secretsmanager:DeleteSecret"],
+      "Resource": "arn:aws:secretsmanager:${region}:${account_id}:secret:rds!*"
     },
     {
       "Sid": "SecretsManagerAccountLevel",
@@ -125,7 +133,7 @@
           "iam:AWSServiceName": [
             "eks.amazonaws.com", "eks-nodegroup.amazonaws.com", "autoscaling.amazonaws.com",
             "elasticfilesystem.amazonaws.com", "elasticloadbalancing.amazonaws.com",
-            "wafv2.amazonaws.com", "ec2.amazonaws.com"
+            "wafv2.amazonaws.com", "ec2.amazonaws.com", "rds.amazonaws.com"
           ]
         }
       }

@@ -53,7 +53,7 @@ flowchart LR
     end
     api[EKS control plane<br/>AWS-managed, multi-AZ]
     efs[(EFS<br/>photos, RWX)]
-    ebs[(EBS gp3<br/>SQLite · model)]
+    ebs[(EBS gp3<br/>model)]
     sm[Secrets Manager]
     kms[KMS keys]
     cw[CloudWatch<br/>Container Insights · alarms]
@@ -79,7 +79,7 @@ flowchart LR
 
 ```
 ALB+WAF ──► frontend (Nginx, HPA 2-6) ──/api──► backend (FastAPI, 1 replica) ──► ai-service (HPA 2-4) ──► ollama-inference:11434 (Ollama + Qwen2.5-VL)
-                                             │  SQLite on EBS (RWO)             │ reads photos             │ model on EBS (RWO, 20 Gi)
+                                             │  Amazon RDS PostgreSQL (Multi-AZ)│ reads photos             │ model on EBS (RWO, 20 Gi)
                                              └─ photos on EFS (RWX) ────────────┘
 NetworkPolicies: default deny · frontend ← anyone · backend ← frontend · ai-service ← backend · ollama ← ai-service
 Egress to the internet (HTTPS only): ollama (model download), backend (Cognito)
@@ -94,7 +94,7 @@ PDBs: frontend, ai-service (minAvailable 1) · replicas spread over both nodes �
 | --- | --- | --- |
 | 2 AZs, nodes spread by the managed node group; frontend and ai-service replicas forced onto different nodes (topology spread) and protected by PodDisruptionBudgets | survives one AZ / node failure and node drains for stateless pods | EBS volumes are AZ-bound: backend and Ollama reschedule only within their volume's AZ |
 | HPA on frontend and ai-service | stateless; scale with CPU | ai-service throughput is bounded by Ollama |
-| backend 1 replica, `Recreate` | SQLite allows a single writer | not HA; the next step is RDS/DynamoDB (repository layer already abstracts storage) |
+| backend 2-4 replicas on Amazon RDS (Multi-AZ) | database outside the pods | about USD 36/month more |
 | Ollama 1 replica, model on a PVC | 3.2 GB model downloaded once, survives restarts | single inference pod; scale with more Ollama Deployments or GPU nodes |
 | EFS for photos | backend writes, AI pods read on any node/AZ | slightly higher latency than EBS |
 | Single NAT gateway | cost | NAT is a single-AZ dependency for image pulls (set `single_nat_gateway = false` for HA) |
@@ -196,7 +196,7 @@ scripts/eks/down.sh                                 # deletes ALB/volumes, terra
 | Public IPv4 addresses (NAT, ALB) | ~3 | ~0.015 |
 | CloudTrail (first management-event trail free) + S3 log storage, Cognito (free tier) | small | <0.01 |
 | EFS, KMS, Secrets Manager, CloudWatch logs/metrics, ECR storage | small | ~0.03 |
-| **Total while running** | | **≈ 0.48 / hour** (details: [COST_ESTIMATE.md](COST_ESTIMATE.md)) |
+| **Total while running** | | **≈ 0.52 / hour** (incl. RDS Multi-AZ ≈ 0.049) (details: [COST_ESTIMATE.md](COST_ESTIMATE.md)) |
 
 * One demo day (about 8 hours): **about USD 4**. Left running for a month: **about USD 350**, so destroy after use.
 * Biggest one-off data cost: the first model download (3.2 GB) through the NAT gateway, about USD 0.20.
@@ -244,10 +244,10 @@ scripts/eks/down.sh                                 # deletes ALB/volumes, terra
 * **Rolling update vs blue/green vs canary?** RollingUpdate with `maxSurge 1, maxUnavailable 0` gives zero downtime at no extra cost. Blue/green needs double capacity; canary needs traffic splitting (ALB weighted target groups or a service mesh).
 * **How does rollback work?** Each rollout creates a ReplicaSet revision (`revisionHistoryLimit: 5`). `kubectl rollout undo` scales the previous ReplicaSet back up (Argo CD then shows OutOfSync; self-heal is off on purpose). The GitOps rollback is `git revert` of the release commit, done automatically by CI on failure. Immutable ECR tags guarantee that the old image still exists unchanged.
 * **Why IRSA?** Pods get temporary credentials for their own IAM role through a projected service-account token, so there are no node-wide permissions and no keys.
-* **Why are backend and Ollama not autoscaled?** Backend: SQLite has a single writer. Ollama: one RWO model volume per pod, and memory-heavy. These are documented limits with a clear next step.
+* **Why is Ollama not autoscaled?** one RWO model volume per pod, and memory-heavy. These are documented limits with a clear next step.
 * **Where is the state?** S3 (encrypted, versioned) with S3-native locking (`use_lockfile`).
 * **How do you avoid surprise bills?** An AWS Budget with e-mail alerts, tags, the cost estimate, a namespace ResourceQuota, and `down.sh` with clean-up evidence.
 * **How does sign-in work?** Cognito user pool; the backend calls `InitiateAuth`, returns the Cognito ID token, and verifies it on every request against the pool's JWKS (signature, issuer, audience, `token_use`, expiry). Roles are Cognito groups. Locally the same interface uses a dev adapter.
 * **Why is analysis slow on EKS?** CPU-only inference on one physical core (Free Tier). Measured: ~80 s of the ~2 min is the vision encoder; Ollama gives every image the same token budget, so image size does not help. A GPU node would bring it to seconds.
-* **What happens if a node dies?** frontend and ai-service have a replica on each node (hard spread) and PDBs; the managed node group replaces the node; backend and Ollama reschedule in their volume's AZ.
+* **What happens if a node dies?** frontend and ai-service have a replica on each node (hard spread) and PDBs; the managed node group replaces the node; backend has 2+ pods (RDS Multi-AZ fails over by itself); Ollama reschedules in its volume's AZ.
 * **Who did what in AWS?** CloudTrail records every API call (multi-region, validated log files).

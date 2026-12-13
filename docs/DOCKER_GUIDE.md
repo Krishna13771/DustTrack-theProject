@@ -53,4 +53,4 @@ docker build -t dusttrack-ai:1.0.0       services/ai-service
 * Work interrupted by a kill is never silently lost: see "Interrupted work" in ARCHITECTURE.md.
 
 
-> The backend runs as a single replica because SQLite allows one writer (also on EKS, where its database is an RWO volume). A DynamoDB adapter would remove that limit.
+> The backend stores its data in Amazon RDS for PostgreSQL (TLS, verified with the RDS CA bundle baked into the image), so it runs several replicas on EKS.

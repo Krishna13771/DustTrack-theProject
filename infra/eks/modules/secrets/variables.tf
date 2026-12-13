@@ -19,3 +19,13 @@ variable "cognito_user_pool_id" {
 variable "cognito_client_id" {
   type = string
 }
+
+variable "db_host" {
+  description = "RDS endpoint host name"
+  type        = string
+}
+
+variable "db_port" {
+  description = "RDS port"
+  type        = number
+}

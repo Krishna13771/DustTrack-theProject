@@ -37,7 +37,7 @@ A short record of each decision, the alternatives considered and the reason for 
 * **Alternatives:** Base64 bytes in the request (also supported via `image_base64`).
 * **Why:** It keeps internal requests small and mirrors the AWS design, where the AI pod reads the S3 object by key using its own IAM role. Locally, both containers mount the same volume; the AI side mounts it read-only.
 
-### D7. SQLite with a repository layer; no ORM
+### D7. Repository layer; no ORM (SQLite until 2026-12-14, now PostgreSQL on Amazon RDS)
 
 * **Alternatives:** SQLAlchemy ORM; Postgres in Compose.
 * **Why:** The brief asks for SQLite locally and DynamoDB later. A DynamoDB adapter will not use an ORM, so the repository *protocols* are the real abstraction. Plain `sqlite3` keeps dependencies small and the SQL visible. Connection-per-operation plus WAL is safe with FastAPI's thread pool.
@@ -102,7 +102,7 @@ Terraform, EKS, ECR, Kubernetes manifests, HPA, Ingress, CI/CD deployment, Secre
 * **One script for both targets:** `charts/dusttrack/files/ensure-model.sh` starts the server, waits for the API, runs `ollama show`, pulls only if missing (5 attempts with backoff), and verifies. In Compose it is the container's entrypoint (`serve` mode). On EKS it runs as an initContainer (`init` mode) on the same PVC before the main Ollama container starts.
 * **Readiness means "model present",** not "container started": the Compose health check and the Kubernetes readiness probe both run `ollama show "$OLLAMA_MODEL"`; the AI service additionally exposes `/ready`.
 * **Kustomize, not Helm** *(superseded on 2026-12-12 by D21: Helm chart deployed by Argo CD)*: plain manifests with one `kustomization.yaml` (images, the script ConfigMap, namespace). `secrets.example.yaml`, `ingress.example.yaml` and `storageclasses.example.yaml` are examples kept out of the kustomization so placeholders are never applied by accident.
-* **Storage:** models on an EBS gp3 RWO PVC (hence a single Ollama replica and the `Recreate` strategy); uploads on EFS RWX because backend and AI pods read and write the same photos; SQLite on gp3 RWO with one backend replica.
+* **Storage:** models on an EBS gp3 RWO PVC (hence a single Ollama replica and the `Recreate` strategy); uploads on EFS RWX because backend and AI pods read and write the same photos; the database on Amazon RDS for PostgreSQL (Multi-AZ; was SQLite on gp3 RWO with one backend replica until 2026-12-14).
 * **At the time** the manifests were validated offline only; they were later deployed and verified on EKS (D18–D20, `docs/evidence/`).
 
 ### D18. EKS toolchain chosen against the UC07 rubric
@@ -113,7 +113,7 @@ Terraform, EKS, ECR, Kubernetes manifests, HPA, Ingress, CI/CD deployment, Secre
 * **Module/provider versions:** the newest releases of the previous major versions (EKS module 20.37, VPC 5.21, IAM 5.60, AWS provider 5.100), whose inputs are stable and well documented; upgrading to the current majors is a separate change.
 * **TLS without a domain:** a self-signed certificate imported into ACM (encryption in transit; browser warning). Replace with an ACM-issued certificate when a domain exists.
 * **No AWS keys in CI:** GitHub OIDC role limited to this repository's deployment branches, ECR push and `eks:DescribeCluster`; inside the cluster it was bound to the `edit` role of the `dusttrack` namespace only (reduced to `view` in D21).
-* **HPA scope:** frontend and ai-service only; the backend (SQLite) and Ollama (RWO model volume) are deliberately single-replica, see UC07_SUBMISSION.md §2.
+* **HPA scope:** frontend, ai-service and (since the move to RDS) backend; Ollama (RWO model volume) is deliberately single-replica.
 
 ### D19. Amazon Cognito for sign-in on EKS
 

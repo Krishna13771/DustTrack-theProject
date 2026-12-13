@@ -4,7 +4,8 @@
 #   scripts/eks/health-check.sh [timeout-seconds]          default 600
 # Waits (up to the timeout) for: every node Ready; the add-ons (load balancer controller, CoreDNS,
 # EBS/EFS CSI, metrics-server, External Secrets, CloudWatch agent, Argo CD) available; their
-# DaemonSets rolled out; the Secrets Manager store valid; the Argo CD application present.
+# DaemonSets rolled out; the Secrets Manager store valid; the RDS database available; the Argo CD
+# application present.
 # The application itself is only reported: on a fresh platform its images are built afterwards.
 set -euo pipefail
 TIMEOUT="${1:-600}"
@@ -45,6 +46,15 @@ done
 
 echo "== Secrets Manager store (External Secrets)"
 if kubectl -n "$NS" wait --for=condition=Ready secretstore --all --timeout="$(left)" >/dev/null 2>&1; then ok "SecretStore Ready"; else bad "SecretStore not Ready"; fi
+
+echo "== Database (Amazon RDS)"
+DB="${DB_IDENTIFIER:-dusttrack-dev}"
+if command -v aws >/dev/null && st="$(aws rds describe-db-instances --db-instance-identifier "$DB" --query 'DBInstances[0].[DBInstanceStatus,MultiAZ,EngineVersion]' --output text 2>/dev/null)"; then
+  read -r status maz ver <<< "$st"
+  if [ "$status" = available ]; then ok "RDS $DB available (PostgreSQL $ver, Multi-AZ $maz)"; else bad "RDS $DB is $status"; fi
+else
+  bad "RDS $DB not found (or no AWS access)"
+fi
 
 echo "== Argo CD application"
 if kubectl -n argocd get application dusttrack >/dev/null 2>&1; then

@@ -41,7 +41,7 @@ It shows the dev environment as deployed on 2026-12-11: pod placement is the sch
 | Control plane | EKS 1.36, AWS-managed across AZs; endpoint public (IAM-authenticated) + private | AWS account of EKS |
 | Workers | managed node group `general`: 2 × m7i-flex.large (2 vCPU, 8 GiB), AL2023, IMDSv2, min 2 / max 3 | one per private subnet |
 | Workloads | frontend (2-6), ai-service (2-4), backend (1), ollama (1) | spread across both nodes |
-| Storage | EFS (photos, RWX, KMS, mount target per AZ); EBS gp3 (SQLite 5 GiB, model 20 GiB, encrypted) | EBS is per-AZ |
+| Storage | EFS (photos, RWX, KMS, mount target per AZ); EBS gp3 (model 20 GiB, encrypted); **RDS for PostgreSQL** (Multi-AZ, private subnets, TLS, encrypted, 7-day backups) | EBS is per-AZ |
 | Registry | ECR `dusttrack-frontend`, `dusttrack-backend`, `dusttrack-ai` | regional |
 | Identity | Cognito user pool `dusttrack-dev`, groups `inspector`, `supervisor` | regional |
 | Secrets | Secrets Manager `dusttrack/dev/app` (KMS) → External Secrets Operator → Kubernetes Secret | |
@@ -61,7 +61,7 @@ sequenceDiagram
   participant E as EFS
   participant AI as ai-service
   participant O as Ollama (Qwen2.5-VL)
-  participant DB as SQLite (EBS)
+  participant DB as RDS PostgreSQL
   B->>W: HTTPS POST /api/inspections/upload-url (Cognito token)
   W->>F: allowed request, TLS ended at the ALB
   F->>BE: proxy /api/* (ClusterIP Service)
@@ -88,7 +88,7 @@ sequenceDiagram
 2. **Frontend → backend:** Nginx serves the React app and proxies `/api/*` to the `backend` ClusterIP Service.
 3. **Backend:** verifies the Cognito token and role on every call; the photo goes through a single-use upload slot
    (`POST /api/inspections/upload-url`, then `PUT /api/uploads/{id}`), is checked (type, decode, size) and written to **EFS**;
-   `POST /api/inspections` creates the inspection in **SQLite** and answers `202` at once (the browser does not wait for the model).
+   `POST /api/inspections` creates the inspection in **RDS (PostgreSQL)** and answers `202` at once (the browser does not wait for the model).
 4. **Backend → AI service → Ollama:** the AI service reads the photo from EFS and asks Ollama for a JSON answer that must match a
    schema; it validates the answer and returns it.
 5. **Backend → database → frontend:** the backend computes the priority with the documented rule, stores it, and the browser's next
@@ -133,7 +133,7 @@ for Kubernetes, and the manifests are portable.
 | --- | --- | --- |
 | **Operational excellence** | Everything as code (Terraform 14 modules, Helm chart, Argo CD GitOps, pipeline); one-command create/destroy; dev/prod environment files; recorded runbooks ([MONITORING_RUNBOOK](MONITORING_RUNBOOK.md), [OPERATIONS_RUNBOOK](OPERATIONS_RUNBOOK.md)); structured JSON logs; change-cause on every rollout | one environment deployed |
 | **Security** | private nodes; WAF + TLS 1.2/1.3; Cognito; least-privilege IAM (OIDC, IRSA); Secrets Manager + KMS; default-deny NetworkPolicies; PSA; scans in CI ([SECURITY.md](SECURITY.md)) | public (IAM-authenticated) API endpoint for CI; Terraform still runs as an admin user until the bootstrap role is applied |
-| **Reliability** | 2 AZs; ≥ 2 replicas + PDBs for frontend and AI service; probes; self-healing; zero-loss rolling updates and rollbacks of the frontend (recorded); HPA; alarms | **backend and Ollama are single replicas** (SQLite single writer, RWO volumes) and one NAT gateway; not fully highly available |
+| **Reliability** | 2 AZs; ≥ 2 replicas + PDBs for frontend, AI service and backend; RDS Multi-AZ with automatic failover; probes; self-healing; zero-loss rolling updates and rollbacks of the frontend (recorded); HPA; alarms | **Ollama is a single replica** (RWO model volume) and one NAT gateway; not fully highly available. Backend: 2-4 replicas on RDS Multi-AZ |
 | **Performance efficiency** | HPA on CPU; async inspections (UI never waits for the model); 4-bit quantised model; requests/limits sized from measurements | CPU-only inference ~2-3 min per photo (no GPU allowed on the account) |
 | **Cost optimisation** | Free Tier-eligible nodes, single NAT, 7-day log retention, ECR lifecycle, AWS Budget alerts, tags on everything, destroy after the demo ([COST_ESTIMATE.md](COST_ESTIMATE.md)) | always-on cost ≈ USD 350/month if not destroyed |
 | **Sustainability** | small quantised model; capacity follows load (HPA, min 2 nodes); resources destroyed when not needed; managed services instead of idle VMs | CPU inference uses more energy per photo than a GPU would |
@@ -143,9 +143,11 @@ for Kubernetes, and the manifests are portable.
 * **Two AZs, one node each, replicas spread per node** (hard topology spread): losing one node or AZ leaves one frontend and one AI pod
   serving; PDBs stop voluntary disruptions (node drains) from removing the last one.
 * **Stateless services scale horizontally** with the HPA; the node group (max 3) adds capacity. Scale-out was recorded at 2 → 5 pods.
-* **Stateful parts are single** and say so: the backend (SQLite on EBS) and Ollama (model on EBS) use `Recreate`. Their EBS volume
-  is bound to one AZ, so after a node failure they can restart only on a node in **that** AZ (the node group replaces the failed
-  node); an AZ outage stops them until the AZ returns. Fix for production: RDS/DynamoDB + S3, and a model on shared storage or baked into the image.
+* **The database is Amazon RDS for PostgreSQL, Multi-AZ:** a synchronous standby in the second AZ takes over automatically (1-2 min)
+  if the primary or its AZ fails. The backend is therefore stateless and runs 2-4 replicas with rolling updates and a PDB.
+* **Ollama is single** and says so: its model is on an EBS volume (`Recreate`), bound to one AZ, so after a node failure it can
+  restart only on a node in **that** AZ; an AZ outage stops AI assessments until the AZ returns (inspections are retried). Fix for
+  production: the model on shared storage or baked into the image, or a managed model endpoint.
 * **One NAT gateway** (in 1a): if 1a fails, nodes in 1b lose outbound internet (image pulls, Cognito). Prod config uses one per AZ.
 
 # Part B: the application
@@ -158,7 +160,7 @@ for Kubernetes, and the manifests are portable.
   supervisor)                   / → React     :8000       :8001         │
                                 /api → backend │ rw        │ ro          ▼
                                                ▼           ▼            PVC ollama-models (EBS)
-                                      PVC SQLite (EBS)   EFS photos (shared)
+                                      RDS PostgreSQL     EFS photos (shared)
 ```
 
 * Four Deployments with ClusterIP Services in namespace `dusttrack`; only the Ingress (ALB) is public.
@@ -187,7 +189,7 @@ for Kubernetes, and the manifests are portable.
 | `core/` | `config.py` (env settings), `container.py` (wiring: the only place adapters are chosen), `deps.py` (auth and role dependencies), `errors.py` (error envelope), `security.py` (PBKDF2, JWT), `logging.py` (JSON logs) |
 | `models/` | Storage-agnostic dataclasses: `User`, `Segment`, `Upload`, `Inspection`, `AIAssessment`, `Review` + enums |
 | `schemas/` | Pydantic API schemas (`api.py`) and the AI response contract (`ai.py`) |
-| `repositories/` | `base.py` protocols; `sqlite.py` implementations; `seed.py` demo data |
+| `repositories/` | `base.py` protocols; `postgres.py` implementations (connection pool, TLS); `seed.py` demo data |
 | `services/` | `inspection_service.py` (workflow), `ai_client.py`, `priority.py`, `image_validation.py`, `storage.py`, `auth_service.py`, `dashboard_service.py`, `presenters.py` |
 | `routes/` | `system.py` (health, auth), `segments.py` (list, get, supervisor-only create), `inspections.py` (uploads, inspections, review, retry, dashboard) |
 
@@ -229,7 +231,7 @@ Unmodified official image; its entrypoint is [charts/dusttrack/files/ensure-mode
 * **Nothing is lost.** Every exception path in `process()` ends in a persisted `FAILED` with a `failure_code`. The photo stays in storage, and `POST /retry` moves `FAILED → PENDING` and reprocesses.
 * **Interrupted work.** At startup, and every 60 s, inspections stuck in `PENDING` or `PROCESSING` for longer than `STALE_PROCESSING_MINUTES` (default 5) become `FAILED / PROCESSING_INTERRUPTED`, which is retryable. This covers a container killed mid-analysis, for example during a rolling update.
 
-## B4. Data model (SQLite, mirrors the future DynamoDB items)
+## B4. Data model (PostgreSQL on Amazon RDS)
 
 | Table | Key | Notable fields |
 | --- | --- | --- |
@@ -281,11 +283,11 @@ Worked examples (age 0, unit-tested): HIGH + ARTERIAL = **85 HIGH** · MEDIUM + 
 | Sign-in | Amazon Cognito (ID tokens verified via JWKS) |
 | Config and secrets | ConfigMap + Secret synced from AWS Secrets Manager (External Secrets, IRSA) |
 | Photos | EFS (RWX, KMS) |
-| Database | SQLite on an EBS gp3 PVC (single writer) |
+| Database | Amazon RDS for PostgreSQL 18, db.t4g.micro, Multi-AZ; app role `dusttrack_app` (no superuser), created by the db-setup Job |
 | Model | `ollama-models` PVC (EBS gp3) + init container |
 | Scaling | HPA on frontend and ai-service; PDBs; replicas spread across nodes |
 | Observability | CloudWatch Container Insights, dashboard, alarms → SNS e-mail; CloudTrail |
 
 The local Docker Compose version of the app lives on branch `local-setup`.
 
-Next steps for production (not built): DynamoDB or RDS instead of SQLite (the repository layer already abstracts storage), S3 + presigned URLs instead of the upload endpoint (the `ImageStorage` interface is ready), and GPU nodes for inference.
+Next steps for production (not built): S3 + presigned URLs instead of the upload endpoint (the `ImageStorage` interface is ready), and GPU nodes for inference.

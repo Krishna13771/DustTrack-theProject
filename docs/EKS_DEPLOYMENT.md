@@ -16,7 +16,7 @@
 | Deployment | Image | Replicas | Service | Storage |
 | --- | --- | --- | --- | --- |
 | `frontend` | ECR `dusttrack-frontend` | HPA 2–6 | `frontend:80` (ALB Ingress, HTTPS) | none |
-| `backend` | ECR `dusttrack-backend` | 1 (SQLite) | `backend:8000` | `dusttrack-db` (EBS gp3) + `dusttrack-uploads` (EFS) |
+| `backend` | ECR `dusttrack-backend` | 2-4 (HPA) | `backend:8000` | Amazon RDS PostgreSQL (network) + `dusttrack-uploads` (EFS) |
 | `ai-service` | ECR `dusttrack-ai` | HPA 2–4 | `ai-service:8001` | `dusttrack-uploads` (read-only) |
 | `ollama` | `ollama/ollama:0.40.21` | 1 | **`ollama-inference:11434`** (ClusterIP) | `ollama-models` (EBS gp3, 20 Gi) |
 
@@ -132,7 +132,7 @@ To change the model: edit `OLLAMA_MODEL` in `charts/dusttrack/templates/configma
 | PVC | Class | Mode | Size | Used by |
 | --- | --- | --- | --- | --- |
 | `ollama-models` | gp3 (EBS) | RWO | 20 Gi | ollama (+ init container) |
-| `dusttrack-db` | gp3 (EBS) | RWO | 5 Gi | backend (SQLite) |
+| `dusttrack-db` | gp3 (EBS) | RWO | 5 Gi | old SQLite file, kept (one-off import into RDS) |
 | `dusttrack-uploads` | efs-sc (EFS) | RWX | elastic | backend (rw), ai-service (ro) |
 
 The StorageClasses are created by Terraform (`infra/eks/modules/platform`) with `reclaimPolicy: Delete`, so deleting the app removes its volumes (clean-up after the demo). For a long-lived environment switch to `Retain` and snapshot the database volume (AWS Backup).
@@ -175,7 +175,7 @@ kubectl -n dusttrack exec deploy/backend -- python -c \
 * **Scale Ollama vertically first** (more vCPUs on the inference node, raise the CPU limit) or move to a GPU node.
 * **Scaling Ollama horizontally**: each replica needs the model on its own storage. Convert the Deployment to a StatefulSet with `volumeClaimTemplates` (one gp3 PVC per replica, each initialised by the same init container), or put the models on EFS (slower model load). Raise `OLLAMA_NUM_PARALLEL` only with matching memory.
 * **AI service and frontend** are stateless and have HPAs (`charts/dusttrack/templates/hpa.yaml`); the AI HPA adds availability, not inference capacity.
-* **Backend** stays at 1 replica while it uses SQLite (RWO EBS, `Recreate`). Moving to DynamoDB/RDS and S3 removes this limit.
+* **Backend** runs 2-4 replicas (HPA) with rolling updates; its database is Amazon RDS for PostgreSQL (Multi-AZ).
 * **Timeouts**: keep `AI_SERVICE_TIMEOUT_SECONDS (300) > OLLAMA_TOTAL_DEADLINE_SECONDS (280) > OLLAMA_TIMEOUT_SECONDS (240)` when tuning, and the UI's wait (`POLL_LIMIT_MS`, 6 min, in `services/frontend/src/components/InspectorDashboard.jsx`) above all of them.
 * **Upgrades**: bump `ollama.image` in `charts/dusttrack/values.yaml`. `Recreate` strategy means a short inference outage during an Ollama rollout; inspections submitted meanwhile become `FAILED` and can be retried.
 * **Observability**: all services log JSON to stdout (provider, model, category, durations; never images or secrets). Container Insights (Terraform add-on) ships logs and metrics to CloudWatch; dashboard and alarms in `infra/eks/modules/monitoring`.

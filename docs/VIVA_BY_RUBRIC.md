@@ -34,7 +34,7 @@ seven are used. Deliverables: **K8s manifests** (Helm chart), **cluster setup sc
    rollout and runs a smoke test through the load balancer; if it fails, it reverts the commit and Argo CD rolls back.
 5. **A user request.** Browser → WAF → ALB (HTTPS) → frontend pods → backend → AI service → Ollama → result saved → browser.
 6. **Operations.** HPA scales on CPU; failed pods are replaced; Container Insights, a dashboard and 8 alarms e-mail through SNS.
-7. **Cost and cleanup.** About USD 0.48/hour (Pricing Calculator: USD 346.61/month). After the demo, **Infrastructure → destroy**
+7. **Cost and cleanup.** About USD 0.52/hour (Pricing Calculator: USD 346.61/month before RDS; RDS Multi-AZ adds about USD 36/month). After the demo, **Infrastructure → destroy**
    GitHub workflow (or `scripts/eks/down.sh`) deletes everything and writes a leftover check.
 
 ---
@@ -46,7 +46,7 @@ decisions justified. *Excellent (7–8): complete, accurate diagram; every desig
 
 **30-second answer:** "One public entry: WAF and an ALB in public subnets. Everything else is private: two worker nodes, one per AZ,
 in private subnets with outbound traffic through one NAT gateway. Stateless services run at least two replicas spread across AZs and
-scale with HPA. Stateful parts, the SQLite database and the 3 GB model, run as single replicas on EBS. That's a deliberate dev
+scale with HPA. The database is Amazon RDS (PostgreSQL, Multi-AZ), so the backend scales 2-4 too; the 3 GB model runs as a single replica on EBS. That's a deliberate dev
 trade-off, and I can explain the production fix."
 
 **Show:** `docs/architecture.png`, [ARCHITECTURE.md](ARCHITECTURE.md), Well-Architected table in [UC07_RUBRIC_MAPPING.md](UC07_RUBRIC_MAPPING.md).
@@ -68,7 +68,7 @@ no idle GPU, environment exists only while needed.
 
 **Q: How is it highly available, and where is it not?**
 A: Frontend and AI service: 2+ replicas spread over 2 AZs with PDBs, so a pod, node or AZ failure keeps them serving. Backend and
-Ollama: one replica each (SQLite allows one writer; the model lives on a single-AZ EBS volume), so they restart rather than fail over.
+Ollama: one replica (the model lives on a single-AZ EBS volume), so it restarts rather than fails over. RDS Multi-AZ fails over to its standby in 1-2 minutes.
 The NAT gateway is single too (saves ≈ USD 41/month). Production: RDS/DynamoDB + S3, one NAT per AZ, more nodes or GPUs.
 
 **Q: Why microservices and not one app?**
@@ -137,7 +137,7 @@ controller (ALB, EBS/EFS CSI, External Secrets, CloudWatch) has its own scoped r
 
 **Q: EFS vs EBS: why both?**
 A: EFS is shared and multi-AZ (ReadWriteMany): the backend writes photos and the AI service reads them. EBS is block storage in one AZ
-(ReadWriteOnce): fast storage for the SQLite database and the 3 GB model.
+(ReadWriteOnce): fast storage for the 3 GB model.
 
 **Q: Does it actually work end-to-end?**
 A: Yes: sign in through Cognito, upload a photo, the AI service gets an assessment from Ollama, the backend stores the priority, and
@@ -353,7 +353,7 @@ switched the topic to our own KMS key with a key policy for `cloudwatch.amazonaw
 demo (evidence of clean-up counts).
 
 **30-second answer:** "The Pricing Calculator estimate is USD 346.61 a month for 730 hours, which matches my own Price List API
-estimate of about USD 0.48 an hour. Nodes are a Free Tier type, there's one NAT gateway, every resource is tagged, and a USD 50
+estimate of about USD 0.48 an hour; RDS Multi-AZ, added later, adds about 5 cents an hour. Nodes are a Free Tier type, there's one NAT gateway, every resource is tagged, and a USD 50
 budget alerts me. After the demo I run Infrastructure → destroy, which deletes everything and records the leftover check."
 
 **Show:** [COST_ESTIMATE.md](COST_ESTIMATE.md), the [public estimate](https://calculator.aws/#/estimate?id=4d19ba1af2deaf17ffea367a922a2de82f7833e7),
@@ -425,7 +425,7 @@ rolling update → rollback and Argo CD OutOfSync → sync → dashboard and ala
 | Choice | Gain | Cost / risk | Production fix |
 | --- | --- | --- | --- |
 | One NAT gateway | ≈ USD 41/month saved | an AZ outage stops outbound traffic | one NAT per AZ |
-| Single backend replica (SQLite) | simple, cheap | short API gap on restart or release | RDS/DynamoDB + S3, then scale |
+| Amazon RDS Multi-AZ instead of SQLite | backend scales 2-4, failover, backups, no API gap on release | about USD 36/month | read replica if reads grow; S3 for photos |
 | Single Ollama replica, CPU only | no GPU cost (not allowed on the account) | 2–3 min per photo (UI waits up to 6 min and shows elapsed time), restart reloads 3 GB (preloaded before Ready) | GPU node group or managed model endpoint |
 | Self-signed certificate | no domain needed | browser warning | domain + ACM |
 | Argo CD self-heal off | kubectl rollback can be shown | drift isn't corrected automatically | self-heal on, roll back via Git |
@@ -474,5 +474,5 @@ scripts, live deployments and evidence. The earlier serverless prototype on `mai
 | Terraform | 14 modules, 35 variables (16 validated), 152 resources destroyed in the last full cleanup |
 | CI/CD | 4 workflows; images tagged `sha-<commit>`; Argo CD polls every 60 s |
 | Monitoring | Container Insights, 1 dashboard, 8 alarms → SNS e-mail |
-| Cost | ≈ USD 0.48/hour; Pricing Calculator USD 346.61/month; budget USD 50/month |
+| Cost | ≈ USD 0.52/hour (incl. RDS Multi-AZ); Pricing Calculator USD 346.61/month before RDS; budget USD 50/month |
 | AI | Qwen2.5-VL-3B Q4_K_M on Ollama, CPU, 2–3 min per photo on EKS |

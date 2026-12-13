@@ -201,8 +201,8 @@ module "external_secrets_irsa" {
 
   role_name                      = "${var.cluster_name}-external-secrets"
   attach_external_secrets_policy = true
-  # Read access to exactly one secret.
-  external_secrets_secrets_manager_arns = [var.app_secret_arn]
+  # Read access to exactly these secrets: the app secret and the RDS-managed master secret (db-setup Job).
+  external_secrets_secrets_manager_arns = concat([var.app_secret_arn], var.extra_secret_arns)
   external_secrets_ssm_parameter_arns   = []
   external_secrets_kms_key_arns         = [var.app_kms_key_arn] # the secret is encrypted with this key
   oidc_providers = {

@@ -4,6 +4,10 @@
 for Asia Pacific (Mumbai), on-demand, USD, excluding tax ([raw output](evidence/12-cost/2026-12-11-price-list-api.txt)). The EKS
 control-plane price is the published standard-support rate.
 
+> **Added 2026-12-14: Amazon RDS for PostgreSQL, Multi-AZ db.t4g.micro** (Price List API: USD 0.042/hour + USD 0.262 per GB-month of Multi-AZ gp3)
+> ≈ **USD 35.90/month** (30.66 instance + 5.24 for 20 GB) ≈ USD 0.049/hour. New total ≈ **USD 382.5/month ≈ USD 0.52/hour**. The calculator link
+> below predates RDS: add row 16 to it to update the evidence.
+>
 > **AWS Pricing Calculator status: CREATED 2026-12-13. USD 346.61 per month** (USD 4,159.32 for 12 months, 730 h/month, excluding tax):
 > [public estimate](https://calculator.aws/#/estimate?id=4d19ba1af2deaf17ffea367a922a2de82f7833e7) (the link expires after 1 year).
 > Evidence: [summary](evidence/12-cost/2026-12-13-pricing-calculator-summary.png), services [page 1](evidence/12-cost/2026-12-13-pricing-calculator-services-1.jpg) and
@@ -25,7 +29,8 @@ How it was created (repeat these steps to update it):
 | --- | --- | --- | --- |
 | 1 | **Amazon EKS** | 1 cluster, 730 hours/month, standard support (no extended support); EKS Auto Mode / Hybrid nodes: 0 | fixed |
 | 2 | **Amazon EC2** | Linux, **m7i-flex.large**, 2 instances, on-demand, 100 % utilisation (730 h); EBS on the same page: gp3, **50 GB per instance**, 3000 IOPS, 125 MB/s (the free baseline) | fixed |
-| 3 | **Amazon EBS** (separately, for the PVCs) | gp3, 2 volumes: **5 GB** (SQLite) and **20 GB** (model), baseline IOPS/throughput, no snapshots | fixed |
+| 3 | **Amazon EBS** (separately, for the PVCs) | gp3, 2 volumes: **5 GB** (old SQLite volume, kept) and **20 GB** (model), baseline IOPS/throughput, no snapshots | fixed |
+| 16 | **Amazon RDS for PostgreSQL** (added 2026-12-14, not yet in the calculator link) | db.t4g.micro, **Multi-AZ**, 730 h; gp3 **20 GB** (Multi-AZ); backups up to 20 GB free; Performance Insights 7 days (free) | fixed |
 | 4 | **Amazon EFS** | Standard storage (Regional), **1 GB**, Elastic Throughput, ~1 GB read + 1 GB written per month | usage |
 | 5 | **Elastic Load Balancing** | Application Load Balancer, 1, processed bytes ~1 GB/month, ~5 new connections/s, 1 s duration, ~10 requests/s, 4 rules | fixed + usage |
 | 6 | **Amazon VPC** | NAT Gateway: **1**, data processed **10 GB/month** (one rebuild pulls ~7 GB of images and model); Public IPv4 addresses: **3** in-use (NAT EIP + 2 ALB) | fixed + usage |
@@ -115,7 +120,8 @@ coverage.
 | KMS | 1 / key-month | 2 keys | 0.003 |
 | Secrets Manager | 0.40 / secret-month | 1 | 0.001 |
 | EFS, ECR storage, CloudTrail (first trail of management events free) + S3, Cognito (free tier MAU) | small | | < 0.005 |
-| **Total** | | | **≈ 0.48** |
+| Amazon RDS PostgreSQL (added 2026-12-14) | db.t4g.micro Multi-AZ + 20 GB gp3 | 0.042 + 0.0072 | 0.049 |
+| **Total** | | | **≈ 0.52** |
 
 | Period | Estimate |
 | --- | --- |

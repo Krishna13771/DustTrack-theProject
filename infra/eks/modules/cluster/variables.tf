@@ -79,3 +79,9 @@ variable "enable_cluster_creator_admin_permissions" {
   type        = bool
   default     = true
 }
+
+variable "extra_secret_arns" {
+  description = "Further Secrets Manager secrets the External Secrets Operator may read (RDS master secret)"
+  type        = list(string)
+  default     = []
+}

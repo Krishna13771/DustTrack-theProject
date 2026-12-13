@@ -90,6 +90,21 @@ module "secrets" {
   demo_passwords       = module.cognito.demo_passwords
   cognito_user_pool_id = module.cognito.user_pool_id
   cognito_client_id    = module.cognito.client_id
+  db_host              = module.database.address
+  db_port              = module.database.port
+}
+
+module "database" {
+  source = "./modules/database"
+
+  name                        = local.name
+  vpc_id                      = module.network.vpc_id
+  private_subnet_ids          = module.network.private_subnet_ids
+  node_security_group_id      = module.cluster.node_security_group_id
+  alarm_topic_arn             = module.monitoring.alarm_topic_arn
+  instance_class              = var.db_instance_class
+  multi_az                    = var.db_multi_az
+  restore_snapshot_identifier = var.db_restore_snapshot_identifier
 }
 
 module "cluster" {
@@ -113,6 +128,7 @@ module "cluster" {
   enable_cluster_creator_admin_permissions = var.enable_cluster_creator_admin_permissions
   addon_versions                           = var.eks_addon_versions
   app_secret_arn                           = module.secrets.secret_arn
+  extra_secret_arns                        = [module.database.master_secret_arn]
   app_kms_key_arn                          = module.kms.key_arn
 
   # Container Insights log groups (with retention) must exist before the
@@ -175,9 +191,10 @@ module "gitops" {
   self_heal                 = var.argocd_self_heal
   # Rebuilt with the platform, so they come from Terraform, not from Git.
   helm_parameters = {
-    "ingress.certificateArn" = module.tls.certificate_arn
-    "ingress.wafAclArn"      = module.waf.web_acl_arn
-    "clusterName"            = local.cluster_name
+    "ingress.certificateArn"   = module.tls.certificate_arn
+    "ingress.wafAclArn"        = module.waf.web_acl_arn
+    "clusterName"              = local.cluster_name
+    "database.masterSecretArn" = module.database.master_secret_arn
   }
 
   # Argo CD's first sync needs the load balancer controller and External Secrets (webhooks, CRDs).

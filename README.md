@@ -57,7 +57,7 @@ flowchart LR
   alb --> fe
   be -->|sign-in, JWKS| cog[Amazon Cognito]
   be --- efs[(EFS · photos)]
-  be --- ebs[(EBS · SQLite)]
+  be --- rds[(Amazon RDS · PostgreSQL Multi-AZ)]
   ol --- ebs2[(EBS · model)]
   sm[Secrets Manager] -->|External Secrets| be
   eks -->|metrics, logs| cw[CloudWatch] --> sns[SNS e-mail]
@@ -85,7 +85,7 @@ More: [architecture](docs/ARCHITECTURE.md) · [platform decisions](docs/DESIGN_D
 | **Python 3.13 + FastAPI** | The two APIs: the **backend** (login, uploads, inspections, reviews, priority score) and the **AI service** (turns a photo into a structured assessment). | `services/backend`, `services/ai-service` |
 | **Uvicorn** | The web server that runs each FastAPI app; shuts down gracefully on SIGTERM during rollouts. | Dockerfile `CMD` |
 | **Pydantic v2** | Validates every request and the AI's JSON answer against a schema; bad data is rejected, not stored. | `schemas/` |
-| **SQLite** | The backend's database (users, inspections, reviews), stored on an EBS volume. Simple, but allows only one backend replica. | `repositories/sqlite.py` |
+| **Amazon RDS for PostgreSQL** | The backend's database (users, roads, uploads, inspections, reviews): PostgreSQL 18, Multi-AZ (standby in a second AZ, automatic failover), private subnets, TLS required, encrypted, 7-day backups. Lets the backend run 2-4 replicas. | `repositories/postgres.py`, `infra/eks/modules/database` |
 | **Pillow** | Checks that an upload is a real image and resizes photos before inference. | `image_validation.py`, `ollama.py` |
 | **PyJWT** | Verifies Amazon Cognito login tokens (RS256 signature from the JWKS keys, issuer, audience, expiry). | `services/cognito_auth.py` |
 | **httpx** | HTTP client: backend → AI service, AI service → Ollama, backend → Cognito. | `ai_client.py`, `ollama.py` |
@@ -115,7 +115,7 @@ More: [architecture](docs/ARCHITECTURE.md) · [platform decisions](docs/DESIGN_D
 | **AWS Secrets Manager** | Stores the app's secrets (JWT secret, Cognito IDs); never in Git or in images. |
 | **AWS KMS** | Customer-managed encryption keys for Kubernetes secrets, Secrets Manager, EFS, logs, CloudTrail and the SNS alarm topic. |
 | **Amazon EFS** | Shared file storage for the photos: the backend writes them, the AI service reads them (ReadWriteMany). |
-| **Amazon EBS** (gp3) | Block disks: the SQLite database (5 GiB), the AI model (20 GiB), and the node root volumes. Encrypted. |
+| **Amazon EBS** (gp3) | Block disks: the AI model (20 GiB), the node root volumes, and the old SQLite volume (5 GiB, kept as the source of the one-off import into RDS). Encrypted. |
 | **AWS IAM** | Roles and least-privilege policies: node role, **IRSA** roles for each controller, and the **OIDC** role GitHub Actions uses (no stored keys). |
 | **Amazon CloudWatch** | Container Insights metrics and logs, a dashboard (nodes, pods, ALB traffic and errors, AI latency), and 8 alarms. |
 | **Amazon SNS** | Sends alarm notifications by e-mail. |
@@ -256,7 +256,7 @@ The chart `charts/dusttrack/` holds every Kubernetes object of the app:
 | --- | --- |
 | `configmap.yaml` | `dusttrack-config`: non-secret settings (AI provider, Ollama URL and model, timeouts) |
 | `external-secrets.yaml` | SecretStore (AWS Secrets Manager via IRSA) + ExternalSecret → Kubernetes Secret `dusttrack-secrets` |
-| `storage.yaml`, `ollama-storage.yaml` | PVCs: SQLite (EBS gp3), photos (EFS, shared), model (EBS gp3); protected from deletion and pruning |
+| `storage.yaml`, `ollama-storage.yaml` | PVCs: photos (EFS, shared), model (EBS gp3), old SQLite volume (EBS gp3, kept); protected from deletion and pruning |
 | `frontend.yaml`, `backend.yaml`, `ai-service.yaml`, `ollama.yaml`, `ollama-service.yaml` | 4 Deployments + ClusterIP Services; probes, resources, security context, `change-cause` annotation; Ollama has an init container that downloads the model once onto its volume, and its main container loads the model into memory before it becomes ready |
 | `hpa.yaml`, `pdb.yaml` | HPAs (frontend 2-6, ai-service 2-4, 60 % CPU), PodDisruptionBudgets |
 | `networkpolicies.yaml` | 13 NetworkPolicies: default deny (ingress and egress) + allow rules so each pod reaches only its next hop (plus DNS, Cognito, model download) |
@@ -271,7 +271,7 @@ What Argo CD does, every 60 seconds:
 3. If Git changed (automated sync), it applies only the changed objects. Kubernetes then does the work:
    * External Secrets creates `dusttrack-secrets` from Secrets Manager;
    * Deployments roll out: one new pod (`maxSurge 1`), wait until it is Ready **and** healthy in the ALB (readiness gate), then
-     remove one old pod (`maxUnavailable 0`); backend and Ollama use `Recreate` (single-writer volumes);
+     remove one old pod (`maxUnavailable 0`); the backend also rolls one pod at a time (database in RDS); Ollama uses `Recreate` (single-writer model volume);
    * the AWS Load Balancer Controller creates/updates the ALB from the Ingress, attaches WAF and the certificate, and registers
      pod IPs as targets.
 4. Reports health (*Healthy* / *Progressing* / *Degraded*) and records the revision in its history.
@@ -346,9 +346,14 @@ flowchart LR
   any change to cluster admin access (EKS access entries), and the plan is listed in the run summary.
   If the platform already exists the run says so first ("Platform already created": cluster status, Kubernetes version,
   resources in state); if Git and AWS already match it reports "nothing to apply" and skips the apply.
+  **RDS:** the run also reports "RDS already exists" (status, PostgreSQL version, class, Multi-AZ) and keeps it as it is. When RDS
+  does not exist it is created new, or restored with the input `restore_snapshot` (`latest` = the newest final snapshot kept by
+  destroy, or a snapshot id).
 * **destroy**, the **one-click teardown**: type `destroy dusttrack-dev`, approve the run (environment `infra-destroy`). Runs
   `scripts/eks/down.sh`: deletes the Argo CD Application, deletes the app (the controllers remove the ALB and EBS volumes),
   `terraform destroy` of everything in `infra/eks` (about 15-20 min), then a leftover check in the run summary and as an artifact.
+  **RDS:** the input `rds_final_snapshot` decides: `yes` (default) takes a snapshot `dusttrack-dev-final-<date>` first, which is kept
+  (a few cents a month) and restorable by *create*; `no` deletes the database, its Multi-AZ standby and all backups for good.
   Kept on purpose: the state bucket, the Terraform role and the GitHub OIDC provider (`infra/bootstrap`, so *create* works again)
   and the separate legacy prototype. Afterwards set `EKS_DEPLOY_ENABLED=false`.
 
@@ -426,7 +431,7 @@ State bucket and Terraform role: [infra/bootstrap/](infra/bootstrap/README.md). 
 
 Full guide: [docs/EKS_DEPLOYMENT.md](docs/EKS_DEPLOYMENT.md)
 
-**Cost:** about **USD 0.48/hour** (~$11.5/day) while running, $0 when destroyed ([estimate](docs/COST_ESTIMATE.md)). An AWS Budget e-mails you at 50/80/100 %.
+**Cost:** about **USD 0.52/hour** (~$12.5/day; RDS Multi-AZ is about USD 0.05/hour of it) while running, $0 when destroyed ([estimate](docs/COST_ESTIMATE.md)). An AWS Budget e-mails you at 50/80/100 %.
 
 ## What was proven on the live cluster
 
@@ -460,7 +465,7 @@ Trade-offs that were accepted, and why: [docs/UC07_SUBMISSION.md §7](docs/UC07_
 ## Honest limits
 
 - **AI is slow on EKS (about 1-3 min per photo).** The AWS account allows only Free Tier instances (1 physical core), so inference runs on CPU. The model is preloaded at start, so the first photo no longer waits for it to load. A GPU node would take seconds. Measured breakdown in [D20](docs/DEVELOPMENT_DECISIONS.md).
-- **Backend and Ollama run as single replicas** (SQLite single writer, one model volume). The next step is DynamoDB/RDS + S3; the code already has the adapter interfaces.
+- **Ollama runs as a single replica** (one model volume, CPU only). The backend runs 2-4 replicas on Amazon RDS; photos are still on EFS (S3 + presigned URLs would be the next step).
 - **Self-signed certificate** (no domain name), so the browser shows a warning.
 
 ## Repository layout

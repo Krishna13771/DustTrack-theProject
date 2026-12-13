@@ -145,7 +145,7 @@ Probes per workload (live spec):
 
 ## 9. Single-replica components: what "self-healing" means for them
 
-**backend** (SQLite on a ReadWriteOnce EBS volume) and **ollama** (model on a ReadWriteOnce EBS volume) run **one replica** with the
+**ollama** (model on a ReadWriteOnce EBS volume) run **one replica** with the
 `Recreate` strategy. They *are* restarted and rescheduled automatically, but while that happens:
 
 * backend: the API is unavailable until the new pod is ready (pod start + readiness; estimated under a minute, not measured); the frontend still serves the UI.

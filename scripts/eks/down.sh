@@ -42,6 +42,8 @@ evidence="$ROOT/docs/evidence/13-cleanup/cleanup-$(date +%Y%m%d-%H%M%S).txt"
   echo "--- EKS clusters";            aws eks list-clusters --region "$AWS_REGION" --output text
   echo "--- Load balancers (dusttrack / k8s-*)";  aws elbv2 describe-load-balancers --region "$AWS_REGION" --query "LoadBalancers[?starts_with(LoadBalancerName,'k8s-') || contains(LoadBalancerName,'dusttrack')].LoadBalancerName" --output text
   echo "--- EBS volumes from PVCs";   aws ec2 describe-volumes --region "$AWS_REGION" --filters "Name=tag:kubernetes.io/created-for/pvc/namespace,Values=$NS" --query 'Volumes[].VolumeId' --output text
+  echo "--- RDS instances (dusttrack)"; aws rds describe-db-instances --region "$AWS_REGION" --query "DBInstances[?starts_with(DBInstanceIdentifier,'dusttrack')].DBInstanceIdentifier" --output text
+  echo "--- RDS final snapshots KEPT on purpose (Infrastructure -> destroy, rds_final_snapshot=yes)"; aws rds describe-db-snapshots --snapshot-type manual --region "$AWS_REGION" --query "DBSnapshots[?starts_with(DBSnapshotIdentifier,'dusttrack')].DBSnapshotIdentifier" --output text
   echo "--- NAT gateways (available)"; aws ec2 describe-nat-gateways --region "$AWS_REGION" --filter "Name=state,Values=available" "Name=tag:Project,Values=dusttrack" --query 'NatGateways[].NatGatewayId' --output text
   echo "--- Resources still tagged Project=dusttrack, UseCase=UC07"
   aws resourcegroupstaggingapi get-resources --region "$AWS_REGION" --tag-filters Key=UseCase,Values=UC07 --query 'ResourceTagMappingList[].ResourceARN' --output text

@@ -93,7 +93,8 @@ role has not been run**, so the policy may still miss an action; the error messa
 | Kubernetes Secrets (etcd) | envelope encryption with a KMS CMK (`alias/eks/dusttrack-dev`, rotation on). A Kubernetes Secret is only base64 in the API; the protection is the KMS envelope encryption in etcd plus RBAC (the CI role can read it in its namespace; app pods have no token) | TLS to the API server |
 | Application secret | Secrets Manager with CMK `alias/dusttrack-dev-data` | TLS (External Secrets → Secrets Manager) |
 | Photos | EFS encrypted with the CMK | EFS mount (NFS) inside the VPC; **not** TLS-wrapped (`tls` mount option not set) |
-| SQLite DB, model, node disks | EBS gp3, encrypted (all 4 volumes `Encrypted=True`) | local disk |
+| Model, node disks, old SQLite volume | EBS gp3, encrypted (all 4 volumes `Encrypted=True`) | local disk |
+| Database | Amazon RDS for PostgreSQL: storage encrypted (aws/rds key, so a final snapshot stays restorable after Destroy), TLS required (`rds.force_ssl=1`), the backend verifies the certificate (`sslmode=verify-full`, RDS CA bundle) | RDS |
 | Logs | Container Insights log groups: CMK; EKS control-plane log group and others: CloudWatch default encryption | TLS |
 | Images | ECR AES-256 (SSE-S3); switching to KMS would recreate the repositories | TLS |
 | Terraform state | S3 SSE-S3, versioned, public access blocked; bootstrap adds a deny-non-TLS policy | TLS |
@@ -111,7 +112,7 @@ The ACM certificate is self-signed (no domain), so browsers warn; traffic is sti
 | EFS (`dusttrack-dev-efs`) | NFS 2049 from the node SG only |
 
 * **No SSH**: the node group has no remote access configured; nodes are in private subnets without public IPs (IMDSv2 required).
-* **No database port** is exposed: SQLite is a file on an EBS volume inside the backend pod; there is no network database.
+* **Database not reachable from outside:** RDS is in private subnets, `publicly_accessible = false`; its security group accepts 5432 from the EKS nodes only, and a NetworkPolicy lets only the backend and the db-setup Job open 5432. The app uses its own role `dusttrack_app` (owns only the `dusttrack` database, no superuser); the master password is generated, stored and rotated by RDS in Secrets Manager and read only by the db-setup Job.
 * **Inside the cluster** NetworkPolicies deny all ingress and egress by default and allow only frontend → backend → ai-service → Ollama,
   DNS, backend → Cognito (HTTPS) and Ollama → model registry (HTTPS); live test: 3 allowed paths connect, 5 denied paths are blocked
   ([evidence](evidence/06-security/2026-12-11-redeploy-networkpolicy-test.txt)).
