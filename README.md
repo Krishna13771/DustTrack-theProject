@@ -2,7 +2,7 @@
 
 **Photo-based road-dust inspection, deployed as microservices on Amazon EKS.**
 
-Supervisors add the roads to inspect; inspectors photograph them. A self-hosted vision model (Qwen2.5-VL-3B on Ollama) describes the visible dust and debris. A transparent rule turns that into a 0–100 cleaning priority, and a supervisor reviews it.
+Supervisors add the roads in to inspect; inspectors photograph them. A self-hosted vision model (Qwen2.5-VL-3B on Ollama) describes the visible dust and debris. A transparent rule turns that into a 0–100 cleaning priority, and a supervisor reviews it.
 
 Built for the UC07 brief *Microservice Deployment on Amazon EKS*: everything from VPC to pods is code. It was deployed, load-tested and torn down with recorded evidence.
 
