@@ -31,7 +31,10 @@ class Settings(BaseSettings):
     # Image tokens for Qwen2.5-VL grow with resolution (~1 token per 28x28 px patch); 8192 covers
     # typical phone photos. KV cache cost is small for a 3B model (~36 KB per token).
     ollama_num_ctx: int = Field(default=8192, ge=1024, le=32768)
-    ollama_keep_alive: str = "30m"
+    # How long Ollama keeps the model in memory after a request. "-1" = until Ollama stops: the Ollama
+    # container preloads the model at start (ensure-model.sh), and a reload costs 1-3 minutes on CPU,
+    # which made the first photo after an idle period time out. Also accepts durations like "30m".
+    ollama_keep_alive: str = Field(default="-1", pattern=r"^-?\d+$|^\d+(\.\d+)?(ns|us|ms|s|m|h)$")
     # Longest side (px) the photo is shrunk to before it is sent; 0 = send as uploaded.
     # Keeps the request small (a 5 MB phone photo becomes ~60 KB). It does NOT speed up
     # inference: Ollama rescales every image to a fixed token budget (measured: ~1,070

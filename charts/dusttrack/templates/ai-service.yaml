@@ -81,6 +81,8 @@ spec:
               valueFrom: { configMapKeyRef: { name: dusttrack-config, key: OLLAMA_IMAGE_MAX_SIDE } }
             - name: OLLAMA_NUM_THREAD
               valueFrom: { configMapKeyRef: { name: dusttrack-config, key: OLLAMA_NUM_THREAD } }
+            - name: OLLAMA_NUM_CTX
+              valueFrom: { configMapKeyRef: { name: dusttrack-config, key: OLLAMA_NUM_CTX } }
             - name: IMAGE_ROOT
               valueFrom: { configMapKeyRef: { name: dusttrack-config, key: IMAGE_ROOT } }
             - name: LOG_LEVEL

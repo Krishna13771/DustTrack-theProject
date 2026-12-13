@@ -123,9 +123,21 @@ def test_request_sends_image_schema_and_deterministic_options():
     assert base64.b64decode(user["images"][0]) == jpeg()
     assert body["format"] == assessment_json_schema()
     assert body["options"]["temperature"] == 0 and body["options"]["num_ctx"] == 8192
-    assert body["keep_alive"] == "30m"
+    assert body["keep_alive"] == -1  # keep the preloaded model in memory (no reload on the next photo)
     assert result.provider == "ollama" and result.simulated is False and result.model == MODEL
     assert result.assessment.severity == "MEDIUM"
+
+
+@pytest.mark.parametrize("configured, sent", [("-1", -1), ("0", 0), ("300", 300), ("30m", "30m"), ("1.5h", "1.5h")])
+def test_keep_alive_is_sent_as_seconds_or_duration(configured, sent):
+    body = OllamaProvider(settings(ollama_keep_alive=configured)).build_payload(b"x", "image/jpeg", {})
+    assert body["keep_alive"] == sent
+
+
+@pytest.mark.parametrize("bad", ["forever", "30 m", "-5m", ""])
+def test_invalid_keep_alive_is_rejected(bad):
+    with pytest.raises(ValidationError):
+        settings(ollama_keep_alive=bad)
 
 
 def test_plain_json_mode_when_structured_output_disabled():

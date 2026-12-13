@@ -44,7 +44,7 @@ docker compose up --build -d --wait
 
 What happens on the **first** start:
 
-1. `ollama` starts and runs `charts/dusttrack/files/ensure-model.sh serve`: it waits for the Ollama API, sees that `qwen2.5vl:3b-q4_K_M` is not in the volume, **pulls it (~3.2 GB)**, verifies it, then keeps serving.
+1. `ollama` starts and runs `charts/dusttrack/files/ensure-model.sh serve`: it waits for the Ollama API, sees that `qwen2.5vl:3b-q4_K_M` is not in the volume, **pulls it (~3.2 GB)**, verifies it, then **loads it into memory** (kept there until the container stops, so the first photo does not wait for it) and keeps serving.
 2. The `ollama` health check (`ollama show qwen2.5vl:3b-q4_K_M`) only passes once the model is present. `--wait` and `depends_on: service_healthy` hold `ai-service`, then `backend`, then `frontend` until then. Allow up to 60 minutes on a slow connection.
 3. Follow the download: `docker compose logs -f ollama`.
 
@@ -140,7 +140,8 @@ docker compose down -v         # remove everything including the model
 | `OLLAMA_CONNECT_RETRIES` | `1` | Reconnect attempts when Ollama is unreachable |
 | `OLLAMA_NUM_CTX` | `8192` | Context window (image tokens grow with photo resolution) |
 | `OLLAMA_NUM_PREDICT` | `600` | Output token cap |
-| `OLLAMA_KEEP_ALIVE` | `30m` | How long Ollama keeps the model in memory after a request |
+| `OLLAMA_KEEP_ALIVE` | `-1` | How long Ollama keeps the model in memory; `-1` = until the container stops (preloaded at start) |
+| `OLLAMA_NUM_CTX` | `8192` | Context size, used by the AI service and the Ollama preload; change only together |
 | `OLLAMA_PARSE_ATTEMPTS` | `2` | Ask once more if the JSON is invalid |
 | `OLLAMA_STRUCTURED_OUTPUT` | `true` | Send the JSON schema as Ollama's `format` |
 | `IMAGE_ROOT` | `/data/uploads` | Read-only photo store |
@@ -154,7 +155,7 @@ docker compose down -v         # remove everything including the model
 | `OLLAMA_IMAGE_TAG` | `0.40.21` | Official image tag (pinned) |
 | `OLLAMA_MODEL` | `qwen2.5vl:3b-q4_K_M` | Also used by the init script and health check |
 | `OLLAMA_MEMORY` / `OLLAMA_CPUS` | `6g` / `6` | Container limits |
-| `OLLAMA_KEEP_ALIVE` | `30m` | Model residency in memory |
+| `OLLAMA_KEEP_ALIVE` | `-1` | Model residency in memory (preloaded at start, kept until stop) |
 | `OLLAMA_DEBUG_PORT` | `11435` | Loopback-only host port |
 
 ### Frontend (`dusttrack-frontend`)

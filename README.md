@@ -2,7 +2,7 @@
 
 **Photo-based road-dust inspection, deployed as microservices on Amazon EKS.**
 
-Inspectors photograph a road. A self-hosted vision model (Qwen2.5-VL-3B on Ollama) describes the visible dust and debris. A transparent rule turns that into a 0–100 cleaning priority, and a supervisor reviews it.
+Supervisors add the roads to inspect; inspectors photograph them. A self-hosted vision model (Qwen2.5-VL-3B on Ollama) describes the visible dust and debris. A transparent rule turns that into a 0–100 cleaning priority, and a supervisor reviews it.
 
 Built for the UC07 brief *Microservice Deployment on Amazon EKS*: everything from VPC to pods is code. It was deployed, load-tested and torn down with recorded evidence.
 
@@ -64,7 +64,7 @@ More: [architecture](docs/ARCHITECTURE.md) · [platform decisions](docs/DESIGN_D
 
 | Tool | What it does in DustTrack | Where |
 | --- | --- | --- |
-| **React 19 + Vite 8** | The web app the inspector and supervisor use (login, upload, results, dashboard). Vite compiles it to static files. | `services/frontend/src` |
+| **React 19 + Vite 8** | The web app the inspector and supervisor use (login, adding roads, upload, results, dashboard). Vite compiles it to static files. | `services/frontend/src` |
 | **Nginx** (unprivileged image) | Serves the static app on port 8080 and forwards `/api/*` to the backend, so the browser talks to one address only. Adds security headers. | `services/frontend/nginx` |
 | **Python 3.13 + FastAPI** | The two APIs: the **backend** (login, uploads, inspections, reviews, priority score) and the **AI service** (turns a photo into a structured assessment). | `services/backend`, `services/ai-service` |
 | **Uvicorn** | The web server that runs each FastAPI app; shuts down gracefully on SIGTERM during rollouts. | Dockerfile `CMD` |
@@ -119,7 +119,7 @@ More: [architecture](docs/ARCHITECTURE.md) · [platform decisions](docs/DESIGN_D
 | **Service** (ClusterIP) | Stable internal names (`backend`, `ai-service`, `ollama-inference`) so pods find each other; none is public. | same files |
 | **Ingress** | Tells the AWS Load Balancer Controller to build the ALB, HTTPS listener and WAF link for the frontend. | `charts/dusttrack/templates/ingress.yaml` |
 | **HorizontalPodAutoscaler** | Adds frontend (2-6) and AI service (2-4) replicas when CPU passes 60 %, removes them when load drops. | `charts/dusttrack/templates/hpa.yaml` |
-| **Probes** (startup / readiness / liveness) | Readiness keeps traffic away from pods that are not ready; liveness restarts stuck containers; startup gives Ollama time to load the model. | every Deployment |
+| **Probes** (startup / readiness / liveness) | Startup waits for a process to start; readiness keeps traffic away until a pod can really serve (for Ollama: until the model is loaded in memory); liveness restarts stuck containers. | every Deployment |
 | **PodDisruptionBudget** | Keeps at least 1 frontend and 1 AI pod during node maintenance. | `charts/dusttrack/templates/pdb.yaml` |
 | **NetworkPolicy** | Firewall between pods: deny everything, then allow only frontend → backend → AI service → Ollama (+ DNS, Cognito, model download). | `charts/dusttrack/templates/networkpolicies.yaml` |
 | **ResourceQuota / LimitRange** | Caps how much CPU, memory and storage the namespace can use, and sets defaults. Owned by Terraform, because the CI/CD role must not be able to raise its own limits. | Terraform `platform` module |
@@ -245,7 +245,7 @@ The chart `charts/dusttrack/` holds every Kubernetes object of the app:
 | `configmap.yaml` | `dusttrack-config`: non-secret settings (AI provider, Ollama URL and model, timeouts) |
 | `external-secrets.yaml` | SecretStore (AWS Secrets Manager via IRSA) + ExternalSecret → Kubernetes Secret `dusttrack-secrets` |
 | `storage.yaml`, `ollama-storage.yaml` | PVCs: SQLite (EBS gp3), photos (EFS, shared), model (EBS gp3); protected from deletion and pruning |
-| `frontend.yaml`, `backend.yaml`, `ai-service.yaml`, `ollama.yaml`, `ollama-service.yaml` | 4 Deployments + ClusterIP Services; probes, resources, security context, `change-cause` annotation; Ollama has an init container that downloads the model once onto its volume |
+| `frontend.yaml`, `backend.yaml`, `ai-service.yaml`, `ollama.yaml`, `ollama-service.yaml` | 4 Deployments + ClusterIP Services; probes, resources, security context, `change-cause` annotation; Ollama has an init container that downloads the model once onto its volume, and its main container loads the model into memory before it becomes ready |
 | `hpa.yaml`, `pdb.yaml` | HPAs (frontend 2-6, ai-service 2-4, 60 % CPU), PodDisruptionBudgets |
 | `networkpolicies.yaml` | 13 NetworkPolicies: default deny (ingress and egress) + allow rules so each pod reaches only its next hop (plus DNS, Cognito, model download) |
 | `ingress.yaml` | ALB Ingress: HTTPS 443 with the ACM certificate, HTTP → HTTPS, WAF attached, target type `ip` |
@@ -267,6 +267,31 @@ What Argo CD does, every 60 seconds:
 Argo CD settings that matter: `prune: true` (objects removed from Git are deleted; PVCs excepted), **self-heal off** (so
 `kubectl rollout undo` still works for the UC07 demo and shows up as OutOfSync), AppProject limited to this repo and namespace
 `dusttrack`, no cluster-wide objects. Details: [docs/GITOPS_ARGOCD.md](docs/GITOPS_ARGOCD.md).
+
+#### How the AI model gets ready (Ollama start-up)
+
+Loading the 3 GB model into memory takes 1-3 minutes on CPU. Ollama therefore loads it **when it starts**, not when the first photo
+arrives, and keeps it loaded. One script does it, in Kubernetes and in Docker Compose ([ensure-model.sh](charts/dusttrack/files/ensure-model.sh)):
+
+```
+init container  "ensure-model.sh init":  start Ollama → download the model only if it is not on the volume → verify → exit
+main container  "ensure-model.sh serve": start Ollama → load the model into memory (keep_alive -1, same context size and
+                                         threads as the AI service) → write /tmp/dusttrack-model-loaded → serve
+```
+
+| Probe on the Ollama pod | Checks | While the model loads | Why |
+| --- | --- | --- | --- |
+| Startup | `GET /api/version` (up to 3 min) | passes within seconds | protects the container only while the server process starts |
+| **Readiness** | ready file **and** `ollama show` | **fails**: the pod gets no traffic | no photo reaches Ollama before the model is in memory |
+| Liveness | `GET /api/version` | passes | restarts Ollama only if the server hangs |
+
+The wait is in the **readiness** probe on purpose: a failing readiness probe only holds traffic back, however long the load takes,
+while a failing startup probe would kill the container and start the load again. In Docker Compose the `ollama` health check does
+the same job (ready file + `ollama show`), so `ai-service`, `backend` and `frontend` start only after the model is loaded.
+
+*Why:* before 2026-12-13 the first photo after a start loaded the model itself, and Ollama unloaded it again after 30 idle minutes.
+That photo could pass the AI service's 240 s limit and fail with `OLLAMA_TIMEOUT` (on a laptop the load alone took 144 s). After the
+fix the first photo on a fresh start passed all 28 smoke checks with no reload. Details: [AI_INFERENCE_ARCHITECTURE.md](docs/AI_INFERENCE_ARCHITECTURE.md).
 
 ### 3. The four GitHub Actions workflows
 
@@ -417,7 +442,7 @@ Trade-offs that were accepted, and why: [docs/UC07_SUBMISSION.md §7](docs/UC07_
 
 ## Honest limits
 
-- **AI is slow on EKS (~2-3 min per photo).** The AWS account allows only Free Tier instances (1 physical core), so inference runs on CPU. A GPU node would take seconds. Measured breakdown in [D20](docs/DEVELOPMENT_DECISIONS.md).
+- **AI is slow on EKS (about 1-3 min per photo).** The AWS account allows only Free Tier instances (1 physical core), so inference runs on CPU. The model is preloaded at start, so the first photo no longer waits for it to load. A GPU node would take seconds. Measured breakdown in [D20](docs/DEVELOPMENT_DECISIONS.md).
 - **Backend and Ollama run as single replicas** (SQLite single writer, one model volume). The next step is DynamoDB/RDS + S3; the code already has the adapter interfaces.
 - **Self-signed certificate** (no domain name), so the browser shows a warning.
 

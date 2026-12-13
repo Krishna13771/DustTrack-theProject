@@ -71,7 +71,7 @@ POST {OLLAMA_BASE_URL}/api/chat
   ],
   "format": { "type": "object", "properties": { "severity": {"enum": ["LOW","MEDIUM","HIGH"]}, ... }, "required": [...] },
   "options": {"temperature": 0, "num_predict": 600, "num_ctx": 8192},
-  "keep_alive": "30m"
+  "keep_alive": -1
 }
 ```
 
@@ -111,13 +111,24 @@ wait until `ollama list` answers (max OLLAMA_STARTUP_WAIT_SECONDS=120)
 verify `ollama show` ── fails ──▶ exit 1 (Compose restarts it / Kubernetes init fails visibly)
    │ ok
    ▼
-mode serve: keep serving (Compose)        mode init: stop server, exit 0 (Kubernetes initContainer)
+mode serve (Compose; Kubernetes main container):           mode init: stop server, exit 0
+  load the model into memory (POST /api/generate,            (Kubernetes initContainer)
+  keep_alive -1, same num_ctx/num_thread as the AI service)
+  → write /tmp/dusttrack-model-loaded → keep serving
 ```
 
 **Gating traffic until the model is ready**
 
-* Compose: the `ollama` health check is `ollama show "$OLLAMA_MODEL"`. A started container is not "healthy" until the model exists; `ai-service` uses `depends_on: condition: service_healthy`, and `backend`/`frontend` depend on `ai-service`. `start_period: 60m` covers the first download.
-* EKS: the main container only starts after the init container succeeded, and its readiness probe repeats `ollama show`, so the `ollama-inference` Service has no endpoint before the model is present.
+* Compose: the `ollama` health check is `test -f /tmp/dusttrack-model-loaded && ollama show "$OLLAMA_MODEL"`. A started container is not "healthy" until the model exists **and is loaded in memory**; `ai-service` uses `depends_on: condition: service_healthy`, and `backend`/`frontend` depend on `ai-service`. `start_period: 60m` covers the first download.
+* EKS: the main container only starts after the init container succeeded, runs the same script in `serve` mode, and its readiness probe requires the ready file and `ollama show`, so the `ollama-inference` Service has no endpoint before the model is in memory.
+
+**Why the preload (fixed 2026-12-13).** Loading the 3 GB model takes 1-3 minutes on CPU (measured: 144 s on a laptop with a cold disk
+cache; on EKS the first photo after a load took 2 min 40 s and 3 min 0 s, the next one 1 min 0 s). Before the fix the model was loaded
+by the first photo, and unloaded again after 30 minutes idle (`keep_alive: 30m`). The first photo therefore paid for the load and could
+pass the AI service's 240 s limit, failing with `OLLAMA_TIMEOUT`. Now Ollama loads it at start and keeps it (`keep_alive: -1`), and the
+preload uses the AI service's `num_ctx` and `num_thread`: with a different value Ollama would reload the model on the first request.
+Measured after the fix (laptop, fresh start): one model load (the preload), first photo completed in 1 min 50 s, all 28 smoke checks
+passed. A warm-up inference with a tiny image was tried and dropped: it cost 66 s per start and saved only ~10 s on the first photo.
 * AI service: `GET /ready` returns 503 until Ollama answers and the model is listed (`/api/version` + `/api/show`); it is the AI pod's readiness probe on EKS. `GET /health` stays a pure liveness check, so an Ollama restart never restarts AI pods.
 
 ## 5. Persistent model storage
@@ -134,7 +145,7 @@ mode serve: keep serving (Compose)        mode init: stop server, exit 0 (Kubern
 3. Backend → AI service                 POST /internal/v1/assess {inspection_id, image_reference, context}
 4. AI service reads the photo           read-only uploads mount, path-traversal safe, magic-byte check
 5. AI service → Ollama                  POST /api/chat (image base64, JSON schema, temperature 0)
-6. Ollama → Qwen2.5-VL                  loads the model on first use (kept for OLLAMA_KEEP_ALIVE), CPU inference
+6. Ollama → Qwen2.5-VL                  model already in memory (preloaded at start, kept), CPU inference
 7. AI service validates                 Pydantic + measurement-claim filter (+1 repair request if needed)
 8. Backend validates again, persists    assessment + rule-based priority score → status COMPLETED
    (or FAILED with an OLLAMA_* code; the photo and record are kept and can be retried)

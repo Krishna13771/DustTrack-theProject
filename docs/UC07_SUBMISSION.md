@@ -110,7 +110,7 @@ PDBs: frontend, ai-service (minAvailable 1) · replicas spread over both nodes �
 | Operational excellence | Everything as code (Terraform, manifests, pipeline); one-command create/deploy/destroy scripts; `scripts/eks/evidence.sh` reruns every demo and records the output; structured JSON logs; `kubernetes.io/change-cause` on every rollout; CloudTrail audit log |
 | Security | No long-lived keys in CI (GitHub OIDC); IRSA per controller; namespace-scoped CI RBAC; KMS for EKS secrets, Secrets Manager, EFS, logs; TLS at the ALB; NetworkPolicies; Pod Security Admission; private nodes; IMDSv2; Trivy + Checkov scans |
 | Reliability | Multi-AZ subnets; replicas spread across nodes; PodDisruptionBudgets; readiness/liveness/startup probes; ReplicaSets self-heal; zero-downtime RollingUpdate (`maxUnavailable: 0`); automatic rollback; failed AI calls stored as `FAILED` and retryable, never lost |
-| Performance efficiency | HPA; right-sized requests/limits; quantized model (Q4_K_M) to run on CPU; model kept in memory (`keep_alive`) |
+| Performance efficiency | HPA; right-sized requests/limits; quantized model (Q4_K_M) to run on CPU; model preloaded at start and kept in memory (`keep_alive: -1`), so the first photo does not pay the 1-3 min load |
 | Cost optimization | Free Tier-eligible nodes, single NAT, 7-day log retention, ECR lifecycle policy, everything tagged, AWS Budget with e-mail alerts, namespace ResourceQuota, destroy after the demo, cost estimate (§6) |
 | Sustainability | Small quantized model on shared CPU nodes instead of a dedicated GPU; resources exist only during use |
 

@@ -33,7 +33,7 @@ DustTrack does **not** train or fine-tune anything: no PyTorch or TensorFlow in 
 backend ── POST /internal/v1/assess {inspection_id, image_reference, media_type, context} ──► ai-service
 ai-service: resolve reference inside IMAGE_ROOT (path-traversal safe) → check size and magic bytes
           → POST {OLLAMA_BASE_URL}/api/chat
-             {model: "qwen2.5vl:3b-q4_K_M", stream: false, keep_alive: "30m",
+             {model: "qwen2.5vl:3b-q4_K_M", stream: false, keep_alive: -1,
               messages: [{role: system, content: SYSTEM_PROMPT},
                          {role: user, content: USER_PROMPT, images: ["<base64>"]}],
               format: <JSON schema of the assessment>,
@@ -108,7 +108,8 @@ Logs carry provider, model, error category, `done_reason` and timings. They neve
 | `OLLAMA_CONNECT_RETRIES` | `1` | Reconnects after a transport error |
 | `OLLAMA_PARSE_ATTEMPTS` | `2` | Attempts including one repair prompt |
 | `OLLAMA_NUM_PREDICT` / `OLLAMA_NUM_CTX` | `600` / `8192` | Output-token cap and context window (the image alone needs several hundred tokens) |
-| `OLLAMA_KEEP_ALIVE` | `30m` | How long Ollama keeps the model in memory after a request |
+| `OLLAMA_KEEP_ALIVE` | `-1` | How long Ollama keeps the model in memory; `-1` = until it stops (the model is preloaded at start). Seconds (`300`) or a duration (`30m`) also work |
+| `OLLAMA_NUM_CTX` | `8192` | Context size; the Ollama preload uses the same value (a mismatch makes Ollama reload the model) |
 | `OLLAMA_STRUCTURED_OUTPUT` | `true` | Send the JSON schema as `format` |
 
 ## 8. Tests

@@ -166,9 +166,14 @@ class OllamaProvider:
             "messages": messages,
             "stream": False,
             "format": assessment_json_schema() if self.settings.ollama_structured_output else "json",
-            "keep_alive": self.settings.ollama_keep_alive,
+            "keep_alive": self._keep_alive(),
             "options": self._options(),
         }
+
+    def _keep_alive(self) -> int | str:
+        # Ollama reads a bare number as seconds (negative = forever) and a string as a duration.
+        value = self.settings.ollama_keep_alive
+        return int(value) if value.lstrip("-").isdigit() else value
 
     def _options(self) -> dict:
         options = {"temperature": 0, "num_predict": self.settings.ollama_num_predict,
