@@ -56,12 +56,12 @@ depend on the day and are kept separate.
 | D. CI/CD and deployment strategy | 10 | VERIFIED: GitOps run 49003775264 green end to end (OIDC sign-in, build, Trivy, SBOM, immutable `sha-` tag, ECR push, release commit, Argo CD sync of the Helm chart, rollout wait, smoke test), E2E 23/23 afterwards; CI read-only in the cluster; `kubectl rollout undo` + Argo CD drift + re-sync with 0 failed requests. Earlier push-based run 48939842573 green; OIDC trust fixed for GitHub's id-pinned subjects. Rolling update and rollback VERIFIED by script; CI auto-rollback not exercised | `05-cicd/`, `09-`, `10-` | optional: show the CI auto-rollback with a deliberately failing commit | 9–10 |
 | E. Security and DevSecOps | 8 | VERIFIED: OIDC/IRSA, private nodes, NetworkPolicies, KMS, WAF, TLS, Secrets Manager, scanners incl. git-history scan. MFA enabled on the Terraform IAM user (2026-12-12). Open: that user still has AdministratorAccess and one long-lived access key; unused SSH-open SG in the default VPC | [SECURITY.md](SECURITY.md), `06-security/` | rotate key after the exam; delete `launch-wizard-1` (approval) | 6–7 |
 | F. Monitoring, logging, reliability | 7 | VERIFIED: dashboard, 8 alarms with SNS delivery test, probes, pod/container self-healing. NOT VERIFIED: node failure. Single-replica backend/Ollama documented | [MONITORING_RUNBOOK.md](MONITORING_RUNBOOK.md), `07-`, `11-` | none required | 6–7 |
-| G. Cost and hygiene | 3 | PARTIALLY VERIFIED: estimate from Price List API, budgets, tags, cleanup tested. AWS Pricing Calculator estimate **not created**. Legacy prototype still deployed (small cost) | [COST_ESTIMATE.md](COST_ESTIMATE.md), [RESOURCE_CLEANUP.md](RESOURCE_CLEANUP.md) | create the calculator estimate and save its link; decide on legacy deletion | 2–3 |
+| G. Cost and hygiene | 3 | PARTIALLY VERIFIED: [AWS Pricing Calculator estimate](https://calculator.aws/#/estimate?id=4d19ba1af2deaf17ffea367a922a2de82f7833e7) created 2026-12-13 (USD 346.61/month), consistent with the Price List API estimate; budgets, tags, cleanup tested. Legacy prototype still deployed (small cost) | [COST_ESTIMATE.md](COST_ESTIMATE.md), [RESOURCE_CLEANUP.md](RESOURCE_CLEANUP.md) | decide on legacy deletion | 2–3 |
 | H. Documentation and version control | 5 | VERIFIED: README, 20+ docs, evidence index, conventional commits. PR into `main` prepared, not merged | `docs/`, git log | review and merge the PR (resolve divergence with `main`) | 4–5 |
 | **Implementation subtotal** | **63** | | | | **54–62** |
 | I. Demonstration and viva | 7 | depends on the day; script and 59 answered questions ready | [ESE_DEMO_GUIDE.md](ESE_DEMO_GUIDE.md), [VIVA_QUESTIONS.md](VIVA_QUESTIONS.md) | rehearse twice with a timer | not estimated |
 
-70/70 is not guaranteed. The remaining recoverable gaps are small: the Pricing Calculator link (G) and the open account-security items (E).
+70/70 is not guaranteed. The remaining recoverable gaps are small: the open account-security items (E) and the legacy prototype (G).
 
 ## 4. Evidence: present and missing
 
@@ -69,7 +69,6 @@ Present: listed in [evidence/README.md](evidence/README.md) (folders 01–14).
 
 Missing:
 
-* An AWS Pricing Calculator link (G).
 * Screenshot of an alarm e-mail (F). Optional; the SNS delivery test is in `07-monitoring/`.
 
 Screenshots added 2026-12-12: [CloudWatch dashboard](screenshots/07-cloudwatch-dashboard.png) (8 alarms OK, 0 restarts) and the
@@ -109,7 +108,7 @@ Screenshots added 2026-12-12: [CloudWatch dashboard](screenshots/07-cloudwatch-d
 | Priority | Action | Who | Criterion |
 | --- | --- | --- | --- |
 | 1 | ~~Repository variables + one real pipeline deploy~~ done 2026-12-12 (run 48939842573) | – | D |
-| 2 | Create the AWS Pricing Calculator estimate from [COST_ESTIMATE.md §A](COST_ESTIMATE.md) and paste the link | you | G |
+| 2 | ~~Create the AWS Pricing Calculator estimate~~ done 2026-12-13, see [COST_ESTIMATE.md §A](COST_ESTIMATE.md) | – | G |
 | 3 | ~~Enable MFA on `parth-terraform`~~ done 2026-12-12 | – | E |
 | 4 | Rehearse [ESE_DEMO_GUIDE.md](ESE_DEMO_GUIDE.md) twice | you | I |
 | 5 | Approve deleting `launch-wizard-1` | you | E |

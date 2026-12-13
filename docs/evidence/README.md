@@ -23,6 +23,6 @@ Three sets exist and are kept apart:
 | [09-rolling-update](09-rolling-update/) | Task 5, D | rolling update + rollback with a 0.5 s availability probe; `kubectl rollout undo` under Argo CD and re-sync (2026-12-12) | `scripts/eks/evidence.sh rollout` |
 | [10-rollback](10-rollback/) | D, F | failed deployment (bad tag) and recovery | `scripts/eks/evidence.sh failed-rollout` |
 | [11-self-healing](11-self-healing/) | F | pod deletion, container crash | `scripts/eks/evidence.sh self-heal`, `crash` |
-| [12-cost](12-cost/) | G | Price List API output used by the cost estimate | `aws pricing get-products` |
+| [12-cost](12-cost/) | G | Price List API output used by the cost estimate; AWS Pricing Calculator link, summary and service screenshots, CSV and PDF export (2026-12-13) | `aws pricing get-products`; <https://calculator.aws/> |
 | [13-cleanup](13-cleanup/) | G | leftover check after `terraform destroy`; inventory of everything else in the account | `scripts/eks/down.sh`, AWS CLI |
 | [14-live-redeployment](14-live-redeployment/) | B, I | apply log, E2E result, ESE snapshot | `terraform apply`, E2E test, `scripts/eks/ese-demo.sh` |

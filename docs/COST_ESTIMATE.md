@@ -4,11 +4,15 @@
 for Asia Pacific (Mumbai), on-demand, USD, excluding tax ([raw output](evidence/12-cost/2026-12-11-price-list-api.txt)). The EKS
 control-plane price is the published standard-support rate.
 
-> **AWS Pricing Calculator status: NOT YET CREATED.** The rubric (criterion 7) names the AWS Pricing Calculator. §A below lists every
-> line to enter, with the exact settings of the deployed environment. Create the estimate, save it, and put the share link and a
-> screenshot in [evidence/12-cost/](evidence/12-cost/). Until then, this document is the only estimate.
+> **AWS Pricing Calculator status: CREATED 2026-12-13. USD 346.61 per month** (USD 4,159.32 for 12 months, 730 h/month, excluding tax):
+> [public estimate](https://calculator.aws/#/estimate?id=4d19ba1af2deaf17ffea367a922a2de82f7833e7) (the link expires after 1 year).
+> Evidence: [summary](evidence/12-cost/2026-12-13-pricing-calculator-summary.png), services [page 1](evidence/12-cost/2026-12-13-pricing-calculator-services-1.jpg) and
+> [page 2](evidence/12-cost/2026-12-13-pricing-calculator-services-2.jpg), [CSV](evidence/12-cost/2026-12-13-pricing-calculator-export.csv),
+> [PDF](evidence/12-cost/2026-12-13-pricing-calculator-export.pdf). §A lists the settings entered and the result per service.
 
-## A. Create the AWS Pricing Calculator estimate (about 20 minutes)
+## A. AWS Pricing Calculator estimate
+
+How it was created (repeat these steps to update it):
 
 1. Open <https://calculator.aws/#/estimate> → **Create estimate**. Name the group `DustTrack UC07 dev (ap-south-1)`.
 2. For each row below: **Add service** → search the service → **Configure** → Region **Asia Pacific (Mumbai)** → enter the values →
@@ -38,6 +42,35 @@ control-plane price is the published standard-support rate.
 
 **Expected result:** about **USD 340-360 per month** for 730 hours, i.e. ≈ USD 0.48/hour, matching the table in §B. If the calculator
 differs by more than ~10 %, recheck rows 2, 6 and 8 (the three largest after EKS).
+
+### Calculator result (2026-12-13)
+
+| # | Service | USD / month |
+| --- | --- | --- |
+| 1 | Amazon EKS | 73.00 |
+| 2 | Amazon EC2 (2 nodes incl. 100 GB gp3) | 156.22 |
+| 3 | Amazon EBS (5 GB + 20 GB) | 2.28 |
+| 4 | Amazon EFS | 0.43 |
+| 5 | Application Load Balancer | 18.62 |
+| 6 | Amazon VPC (NAT gateway 41.44 + public IPv4 10.95) | 52.39 |
+| 7 | AWS WAF | 9.60 |
+| 8 | Amazon CloudWatch | 30.27 |
+| 9 | AWS KMS | 2.30 |
+| 10 | AWS Secrets Manager | 0.65 |
+| 11 | Amazon S3 | 0.10 |
+| 12 | Amazon ECR | 0.20 |
+| 13-15 | CloudTrail, SNS, Cognito | 0.00 |
+| 16 | Data transfer out | 0.55 |
+| | **Total** | **346.61** |
+
+The total is about 1 % below the ≈ USD 350 of §B, inside the expected range. Two lines could not be entered literally:
+
+* **NAT gateway (row 6):** the form requires at least one *Regional* NAT gateway. The single zonal NAT gateway is therefore entered as
+  1 Regional NAT gateway in 1 AZ, at the same price (USD 0.056/hour + 0.056/GB).
+* **Container Insights (row 8):** the calculator has no field for enhanced observability. Using the per-resource averages of the
+  [CloudWatch pricing page](https://aws.amazon.com/cloudwatch/pricing/) (example 18) for 1 cluster, 2 nodes, 1 namespace, 4 services,
+  4 workloads and 6 pods/containers: 2,848 observations/minute ≈ 124.7 million/month × USD 0.21/million ≈ USD 26.2. It is entered as
+  87 metrics × USD 0.30 = USD 26.1. Only the ~6 pods of row 8 are counted; system pods would add to it.
 
 ### Fixed, usage-dependent and one-time costs
 

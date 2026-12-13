@@ -1,0 +1,4 @@
+AWS Pricing Calculator - DustTrack UC07 dev (ap-south-1)
+Created: 2026-12-13 (public link, expires after 1 year)
+Monthly: 346.61 USD   12 months: 4,159.32 USD   Upfront: 0.00 USD
+https://calculator.aws/#/estimate?id=4d19ba1af2deaf17ffea367a922a2de82f7833e7
