@@ -9,9 +9,9 @@ clusterName: dusttrack-dev
 secrets:
   secretsManagerKey: dusttrack/dev/app
 image:
-  tag: sha-3aa3626
+  tag: sha-a589a87
   # Per-service rollback pins (Rollback workflow); empty = use image.tag. The next release clears them.
   frontendTag: ""
   backendTag: ""
   aiTag: ""
-changeCause: "CI push 3aa3626 by parth1234560"
+changeCause: "CI push a589a87 by parth1234560"
