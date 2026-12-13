@@ -49,7 +49,7 @@ resource "aws_db_parameter_group" "this" {
   }
   parameter {
     name  = "log_connections"
-    value = "1"
+    value = "all" # PostgreSQL 18: a list of stages (receipt, authentication, authorization, setup_durations) or "all"; no longer 0/1
   }
   parameter {
     name  = "log_disconnections"
