@@ -3,13 +3,25 @@ import { api } from "../api";
 import { DUST_RATING_LABELS, SEVERITIES, formatDate, titleCase } from "../lib/format";
 import { AuthImage, ErrorBanner, PriorityPill, SeverityBadge, SimulatedTag, StatusBadge } from "./ui";
 
+function formatElapsed(seconds) {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
 export function AssessmentPanel({ inspection }) {
   const { status, assessment } = inspection;
+  // Re-rendered on every poll (every 2 s), which keeps the elapsed time current.
+  const elapsed = inspection.created_at
+    ? Math.max(0, Math.round((Date.now() - new Date(inspection.created_at).getTime()) / 1000))
+    : null;
   if (status === "PENDING" || status === "PROCESSING") {
     return (
       <div className="callout callout-info">
         <strong>{status === "PENDING" ? "Queued for analysis" : "Analysing photo…"}</strong>
-        <p>The AI visual assessment usually takes a few seconds. This view updates automatically.</p>
+        <p>
+          The AI runs on CPU, so an assessment takes about 2–3 minutes
+          {elapsed !== null && <> ({formatElapsed(elapsed)} so far)</>}. This view and “My inspections” update
+          automatically; you can also leave and come back later.
+        </p>
       </div>
     );
   }

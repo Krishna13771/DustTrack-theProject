@@ -7,8 +7,11 @@ import InspectionDetail, { AssessmentPanel } from "./InspectionDetail";
 import { ErrorBanner, Modal, PriorityPill, SeverityBadge, Spinner, StatusBadge } from "./ui";
 
 const STEPS = ["Preparing photo", "Uploading", "Submitting", "AI analysis", "Done"];
-const POLL_MS = 1500;
-const POLL_LIMIT_MS = 120_000;
+const POLL_MS = 2000;
+// CPU inference takes about 1-3 minutes per photo. The backend gives up after 5 minutes
+// (AI_SERVICE_TIMEOUT_SECONDS=300) and marks the inspection FAILED, which ends this loop;
+// the limit is only a safety net and must stay above that.
+const POLL_LIMIT_MS = 6 * 60_000;
 
 function SegmentList({ segments, selectedId, onSelect, filter, setFilter }) {
   const visible = segments.filter((s) =>
@@ -119,7 +122,7 @@ function SubmissionForm({ segment, onSubmitted }) {
       if (FINAL_STATUSES.has(latest.status)) return latest;
       await new Promise((r) => setTimeout(r, POLL_MS));
     }
-    throw new Error("Analysis is taking longer than expected. Check 'My inspections' shortly.");
+    throw new Error("Still analysing after 6 minutes. The result will appear in 'My inspections' when it is ready.");
   }
 
   async function submit(e) {
@@ -331,6 +334,13 @@ export default function InspectorDashboard({ user }) {
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    // Keep "My inspections" current while a photo is still being analysed.
+    if (!inspections.some((i) => i.status === "PENDING" || i.status === "PROCESSING")) return undefined;
+    const timer = setTimeout(refresh, 5000);
+    return () => clearTimeout(timer);
+  }, [inspections, refresh]);
 
   const selected = segments.find((s) => s.id === selectedId);
   return (
