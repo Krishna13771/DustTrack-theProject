@@ -32,7 +32,7 @@ pod name). If the pod itself is deleted or its node fails, the controller create
 
 **7. Service types and which you use?**
 ClusterIP (internal virtual IP), NodePort, LoadBalancer. All DustTrack Services are ClusterIP; the only public entry is the Ingress.
-The manifest validator fails the build if any Service is NodePort or LoadBalancer.
+The ResourceQuota also allows 0 LoadBalancer and 0 NodePort Services, so one cannot be created by mistake.
 
 **8. How does traffic reach a pod?**
 Browser → WAF → ALB (public subnets) → directly to frontend pod IPs (target type `ip`, possible because the VPC CNI gives pods VPC IPs)

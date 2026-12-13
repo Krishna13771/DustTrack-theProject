@@ -20,7 +20,6 @@ No Ollama installed on Windows is used, `host.docker.internal` is not used, and 
 | **Memory for Docker: at least 8 GB** | Ollama is limited to `OLLAMA_MEMORY=6g`; the model needs about 4-6 GB while answering |
 | Disk: about 10 GB free | Ollama image (~3.5 GB compressed GPU-enabled runtime) + model (3.2 GB) + app images |
 | Internet on first start | to download the Ollama image and the model (once) |
-| Optional: Python 3.10+, Node 22, Chrome/Edge | E2E checks (`tests/e2e`) |
 
 ### Docker Desktop configuration
 
@@ -78,15 +77,9 @@ docker compose exec ollama ollama list          # model present, size, id
 # 1. Is the model ready? (no inference)
 docker compose exec ai-service python -c "import urllib.request;print(urllib.request.urlopen('http://127.0.0.1:8001/ready').read().decode())"
 
-# 2. One real end-to-end inspection through the UI path (Python stdlib only)
-python tests/e2e/smoke_test.py
+# 2. One real inspection: sign in at http://localhost:8080 as inspector1 and upload a photo
 
-# 3. Optional live provider test inside the AI test image (talks to the running ollama container)
-docker build --target test -t dusttrack-ai-test services/ai-service
-docker run --rm --network dusttrack_inference -e RUN_OLLAMA_LIVE=1 -e OLLAMA_BASE_URL=http://ollama:11434 `
-  -e OLLAMA_MODEL=qwen2.5vl:3b-q4_K_M dusttrack-ai-test python -m pytest -p no:cacheprovider tests_live -s
-
-# 4. Talk to Ollama directly from Windows (debug port)
+# 3. Talk to Ollama directly from Windows (debug port)
 curl.exe http://127.0.0.1:11435/api/tags
 ```
 
@@ -166,17 +159,13 @@ docker compose down -v         # remove everything including the model
 | `VITE_API_BASE_URL` | Build arg | `/api` | API base the browser uses |
 | `VITE_DEV_BACKEND_URL` | `npm run dev` only | `http://localhost:8000` | Vite dev-proxy target |
 
-## 7. Tests
+## 7. Validation
 
 ```powershell
-sh scripts/run-tests.sh        # Git Bash: backend, AI, integration, frontend build, Compose + K8s validation
-docker compose up -d --build --wait
-python tests/e2e/smoke_test.py                       # real inference through the whole stack (AI_WAIT_SECONDS=300)
-python tests/e2e/smoke_test.py --check <INSPECTION_ID>   # persistence after a restart
-node tests/e2e/ui_check.mjs                          # browser flow, screenshots in docs/screenshots/
+sh scripts/validate.sh         # Git Bash: frontend build, Compose config, Helm lint + kubeconform
 ```
 
-None of the automated suites need Ollama: the Ollama HTTP API is mocked (`httpx.MockTransport`). Real inference is covered by the smoke test, the UI check and the optional `tests_live` test.
+The project has no unit or end-to-end test suites (removed 2026-12-13 to keep it simple). Security scanning (Trivy, Checkov) runs in CI.
 
 ## 8. Troubleshooting
 

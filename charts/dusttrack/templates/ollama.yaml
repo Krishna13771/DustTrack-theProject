@@ -23,6 +23,7 @@ metadata:
     app.kubernetes.io/component: inference
     {{- include "dusttrack.labels" . | nindent 4 }}
 spec:
+  revisionHistoryLimit: 5   # old ReplicaSets kept for "kubectl rollout undo"; Git (Argo CD) is the full history
   replicas: 1                 # one pod per RWO model volume; see docs/EKS_DEPLOYMENT.md for scaling
   strategy:
     type: Recreate            # the RWO PVC cannot attach to two pods during a rolling update

@@ -96,7 +96,7 @@ More: [architecture](docs/ARCHITECTURE.md) · [platform decisions](docs/DESIGN_D
 
 | Tool | What it does in DustTrack | Where |
 | --- | --- | --- |
-| **Docker** (multi-stage builds) | Packages each service into a small image: a builder stage installs dependencies, a slim runtime stage runs as non-root without build tools. A separate `test` stage (`docker build --target test`, used by `scripts/run-tests.sh` and CI) runs pytest inside the same environment. | `services/*/Dockerfile` |
+| **Docker** (multi-stage builds) | Packages each service into a small image: a builder stage installs dependencies, a slim runtime stage runs as non-root without build tools. | `services/*/Dockerfile` |
 | **Docker Buildx** | Builds `linux/amd64` images for the EKS nodes, also from a Windows/ARM laptop. | `scripts/eks/push-images.sh` |
 | **Docker Compose** | Runs the whole app locally (frontend, backend, AI service, Ollama) with one command and no AWS. | `docker-compose.yml` |
 
@@ -161,15 +161,12 @@ More: [architecture](docs/ARCHITECTURE.md) · [platform decisions](docs/DESIGN_D
 
 | Tool | What it does in DustTrack | Where |
 | --- | --- | --- |
-| **GitHub Actions** | The CI pipeline: test → scan → build → push to ECR → commit the release tag (Argo CD deploys) → verify rollout + smoke test → automatic `git revert` on failure. | `.github/workflows/pipeline.yml` |
+| **GitHub Actions** | The CI pipeline: validate → scan → build → push to ECR → commit the release tag (Argo CD deploys) → verify rollout + smoke test → automatic `git revert` on failure. | `.github/workflows/pipeline.yml` |
 | **GitHub OIDC** | Lets the pipeline get short-lived AWS credentials; no AWS keys are stored in GitHub. | `infra/eks/modules/cicd` |
 | **GitHub Environments** | The deploy job runs in the `eks-dev` environment; only that environment (and the 2 deployment branches) may assume the AWS role. A required reviewer can be added so a person approves each deployment. | repo settings |
-| **pytest** | Unit and integration tests for the backend and AI service. | `services/*/tests`, `tests/integration` |
 | **Trivy** | Scans for leaked secrets, vulnerable dependencies and image vulnerabilities; blocks images with fixable CRITICAL issues; generates the SBOM (CycloneDX). | pipeline |
 | **Checkov** | Scans Terraform and Kubernetes manifests for insecure settings. | pipeline, `infra.yml` |
-| **kubeconform** | Checks every manifest against the Kubernetes schema. | `scripts/run-tests.sh` |
-| **Manifest validator** (own script, 103 checks) | Project rules: no public Services, probes and limits everywhere, NetworkPolicies present, HTTPS on the Ingress, every object allowed by the Argo CD project, and so on. | `tests/k8s/validate_manifests.py` |
-| **End-to-end tests** | Local smoke test (28 checks) and the live EKS test (22 checks: Cognito, 401/403, upload, AI result, review). | `tests/e2e/` |
+| **kubeconform** | Checks every manifest against the Kubernetes schema. | `scripts/validate.sh` |
 | **actionlint, ShellCheck** | Lint the workflow files and the shell scripts. | local / CI |
 | **Dependabot** | Opens pull requests when actions, base images, pip, npm or Terraform versions have updates. | `.github/dependabot.yml` |
 | **Git** | Version control: feature branch `dusttrack-eks-deployment`, conventional commit messages. | |
@@ -332,7 +329,7 @@ flowchart LR
 
 | # | Job | Steps | Fails when |
 | --- | --- | --- | --- |
-| 1 | **Test** | backend + AI pytest in their Docker `test` stages; integration test (backend ↔ AI ↔ fake Ollama); frontend production build; Compose config check; `helm lint --strict` + `helm template`; kubeconform; 103 project rules (`tests/k8s/validate_manifests.py`) | any test fails |
+| 1 | **Validate** | frontend production build; Compose config check; `helm lint --strict` + `helm template`; kubeconform (strict Kubernetes schema) | the build is not valid |
 | 2 | **Terraform** | `terraform fmt -check`, `validate` of `infra/eks` and `infra/bootstrap` (no AWS access) | format/validation error |
 | 3 | **Security** | gitleaks over the whole git history; Trivy secret + dependency + Dockerfile scan; Checkov on the rendered chart | a secret is found |
 | 4 | **Build** (frontend, backend, ai in parallel) | sign in to AWS with **OIDC** (no keys) → `docker build` (amd64) → Trivy image gate → CycloneDX SBOM (artifact) → push `sha-<commit>` to ECR (immutable) → digest in the run summary | a fixable CRITICAL CVE |
@@ -398,11 +395,10 @@ docker compose down                   # stop (data and model are kept)
 
 Sign in as `inspector1` / `inspector-demo` or `supervisor1` / `supervisor-demo` (change them in `.env`).
 
-Tests (all run in Docker):
+Validation (runs in Docker):
 
 ```bash
-sh scripts/run-tests.sh            # unit + integration tests, frontend build, Compose and K8s validation
-python tests/e2e/smoke_test.py     # 28 end-to-end checks incl. one real AI inference
+sh scripts/validate.sh             # frontend build, Compose config, Helm lint + kubeconform
 ```
 
 Guide and troubleshooting: [docs/LOCAL_SETUP.md](docs/LOCAL_SETUP.md)

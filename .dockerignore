@@ -17,7 +17,6 @@
 *.zip
 docs/
 infra/
-tests/
 # Model weights never belong in an image
 **/*.gguf
 **/.ollama

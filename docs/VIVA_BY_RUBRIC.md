@@ -199,7 +199,7 @@ state, removed the stale lock (`force-unlock`), pushed the saved state, and the 
 **Examiner checks:** automated build, test and deploy stages; artifact versioning and storage; appropriate strategy (rolling here);
 rollback demonstrated. *Excellent (9–10): fully automated pipeline triggered by commit; strategy and rollback demonstrated.*
 
-**30-second answer:** "Every push to the deployment branch runs GitHub Actions: unit and integration tests, Terraform checks,
+**30-second answer:** "Every push to the deployment branch runs GitHub Actions: validation (frontend build, Helm lint, kubeconform), Terraform checks,
 security scans, then each image is built, scanned by Trivy and pushed to ECR with an immutable `sha-<commit>` tag. The pipeline
 commits the new tag to the Helm values, Argo CD pulls it and does a rolling update, and CI verifies the rollout and smoke-tests
 through the ALB. If anything fails, it reverts the commit and Argo CD rolls back."

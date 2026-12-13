@@ -12,7 +12,7 @@ metadata:
 spec:
   # replicas are owned by the HorizontalPodAutoscaler (hpa.yaml); not set here so
   # "kubectl apply" never resets a scaled-out Deployment.
-  revisionHistoryLimit: 5   # kept for "kubectl rollout undo"
+  revisionHistoryLimit: 5   # old ReplicaSets kept for "kubectl rollout undo"; Git (Argo CD) is the full history
   strategy:
     type: RollingUpdate
     rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }   # zero-downtime rolling update

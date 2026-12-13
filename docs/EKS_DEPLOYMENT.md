@@ -101,7 +101,7 @@ In GitHub → Settings → Secrets and variables → Actions → **Variables** �
 
 Create the environment `eks-dev` (Settings → Environments); add a required reviewer if deployments should wait for approval. Every push to `dusttrack-eks-deployment` or `main` then runs test → scan → build/push `sha-<commit>` → release commit → Argo CD rolling update → verification and smoke test, and reverts the release commit automatically on failure.
 
-What the pipeline may do in the cluster: its IAM role is mapped by an EKS access entry to the group `dusttrack-deployers`, which has the built-in **`view`** ClusterRole bound **in namespace `dusttrack` only**: it can watch rollouts but change nothing (no secrets either). Check it with `kubectl auth can-i patch deployments -n dusttrack --as=ci --as-group=dusttrack-deployers` (answer `no`). The application is applied only by Argo CD, whose AppProject allows this repository and namespace `dusttrack` only, no cluster-scoped objects, and not ResourceQuota, LimitRange or RBAC (those come from Terraform, `modules/platform`). `tests/k8s/validate_manifests.py` fails if the chart contains a kind the AppProject would reject.
+What the pipeline may do in the cluster: its IAM role is mapped by an EKS access entry to the group `dusttrack-deployers`, which has the built-in **`view`** ClusterRole bound **in namespace `dusttrack` only**: it can watch rollouts but change nothing (no secrets either). Check it with `kubectl auth can-i patch deployments -n dusttrack --as=ci --as-group=dusttrack-deployers` (answer `no`). The application is applied only by Argo CD, whose AppProject allows this repository and namespace `dusttrack` only, no cluster-scoped objects, and not ResourceQuota, LimitRange or RBAC (those come from Terraform, `modules/platform`).
 
 ## 5. Ollama initialisation on EKS
 
@@ -188,7 +188,7 @@ Deletes the app first (so the controllers remove the ALB, EBS volumes and EFS ac
 
 ## 11. Validation performed
 
-* **Offline, on every push (GitHub Actions):** unit tests of all three services, `terraform validate`, Checkov on Terraform and on the rendered chart, `helm lint`, kubeconform (strict), `tests/k8s/validate_manifests.py` (103 checks), Trivy, actionlint.
+* **Offline, on every push (GitHub Actions):** frontend build, `terraform validate`, Checkov on Terraform and on the rendered chart, `helm lint`, kubeconform (strict), Trivy, gitleaks.
 * **Live on EKS (2026-12-11):** Cognito sign-in for both roles, a photo assessed end to end by Ollama, rolling update / rollback / self-healing with **zero failed requests**, crash restart, HPA 2 → 5 → 2, CloudWatch alarms in `OK`, clean-up check after `terraform destroy`. Output in [docs/evidence/](evidence/).
 * **CI/CD + GitOps (2026-12-12):** run 49003775264 green end to end: build, Trivy, ECR push, release commit `sha-12a54cd`, Argo CD sync (33 resources Synced/Healthy), rollout verification and smoke test; E2E 23/23 afterwards. CI's Kubernetes rights checked read-only. See [evidence/05-cicd](evidence/05-cicd/README.md).
 

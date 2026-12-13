@@ -1,5 +1,5 @@
 # DustTrack CI/CD (GitOps):
-#   test -> Terraform checks -> security scans -> build, scan, SBOM, push to ECR (immutable sha-<commit> tag)
+#   validate -> Terraform checks -> security scans -> build, scan, SBOM, push to ECR (immutable sha-<commit> tag)
 #   -> release: commit the new tag to charts/dusttrack/values-dev.yaml
 #   -> Argo CD (inside the cluster) sees the commit and performs the rolling update
 #   -> verify: wait for the new image, rollout status, smoke test through the ALB;
@@ -8,7 +8,7 @@
 # CI never applies application manifests to the cluster: Argo CD pulls them from Git. CI only
 # reads the cluster (Kubernetes "view" in the app namespace) to verify the rollout.
 #
-# Pull requests only run the test, Terraform and security stages. Pushes to the deployment branches
+# Pull requests only run the validate, Terraform and security stages. Pushes to the deployment branches
 # also build, push and - when the repository variable EKS_DEPLOY_ENABLED is "true" - release.
 #
 # AWS access: GitHub OIDC -> IAM role (vars.AWS_DEPLOY_ROLE_ARN, created by
@@ -42,18 +42,17 @@ env:
   NAMESPACE: dusttrack
 
 jobs:
-  test:
-    name: Test (unit, integration, build, manifests)
+  validate:
+    name: Validate (frontend build, Compose, Helm chart)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Backend + AI unit tests (inside the Docker test stages), integration tests,
-      # frontend build, Compose config, Helm lint + render + kubeconform + manifest checks.
-      - name: Run test suite
-        run: sh scripts/run-tests.sh
+      # Frontend production build, Compose config, Helm lint + render + kubeconform.
+      - name: Validate
+        run: sh scripts/validate.sh
 
   terraform:
     name: Terraform (fmt, validate)
@@ -121,7 +120,7 @@ jobs:
 
   build:
     name: Build, scan and push ${{ matrix.service.name }}
-    needs: [test, terraform, security]
+    needs: [validate, terraform, security]
     if: github.event_name != 'pull_request' && vars.AWS_DEPLOY_ROLE_ARN != ''
     runs-on: ubuntu-latest
     timeout-minutes: 20

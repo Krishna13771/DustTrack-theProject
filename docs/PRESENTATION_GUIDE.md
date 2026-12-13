@@ -117,7 +117,7 @@ Tool: **GitHub Actions**, file [`.github/workflows/pipeline.yml`](../.github/wor
 
 | # | Job | What it does | If it fails |
 | --- | --- | --- | --- |
-| 1 | **Test** | unit + integration tests of all 3 services in Docker, frontend build, Helm lint + render, kubeconform + 103 project rules | nothing is built |
+| 1 | **Validate** | frontend build, Docker Compose config, Helm lint + render, kubeconform (Kubernetes schema) | nothing is built |
 | 2 | **Security scans** | Trivy (leaked secrets, vulnerable dependencies), Checkov on the rendered Helm chart | nothing is built |
 | 3 | **Build, scan and push** (×3) | builds each image, Trivy blocks any fixable CRITICAL vulnerability, creates an SBOM, pushes `sha-<commit>` to ECR | nothing is deployed |
 | 4 | **Release (GitOps)** | commits the new tag to `charts/dusttrack/values-dev.yaml`; **Argo CD** in the cluster sees the commit (≤ 60 s), renders the Helm chart and does the rolling update; CI waits (read-only) for the new image and the rollout, then smoke-tests `/healthz` and `/api/health` through the ALB | **automatic `git revert`** of the release commit → Argo CD rolls back to the last good version |
@@ -181,7 +181,7 @@ every request's status code.
 | Autoscaling | frontend 2–6, ai-service 2–4 at 60 % CPU; proven **2 → 5 → 2** |
 | Rolling update / rollback / self-heal (frontend) | **18/18, 42/42, 17/17** requests OK (redeployment) |
 | End-to-end test | **22/22** checks on the live cluster |
-| Tests | 103 manifest checks, kubeconform, pytest in Docker, Checkov Terraform 130 passed / 0 failed |
+| Checks | Helm lint, kubeconform, Trivy, Checkov Terraform 130 passed / 0 failed |
 | Monitoring | 8 alarms → SNS e-mail, dashboard, Container Insights, CloudTrail |
 | AI time | ~2–3 min per photo on CPU (seconds on a GPU) |
 | Cost | ≈ **USD 0.48/hour** (~$11.5/day) while running, $0 after `down.sh` |

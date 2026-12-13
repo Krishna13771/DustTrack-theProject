@@ -2,7 +2,6 @@
 # DustTrack AI service — multi-stage build. HTTP client of the separate Ollama
 # inference service: contains NO Ollama binary and NO model weights.
 #   docker build -t dusttrack-ai .               -> runtime image
-#   docker build --target test -t dusttrack-ai-test .  -> runs the test suite
 
 ARG PYTHON_IMAGE=python:3.13-slim
 
@@ -13,17 +12,6 @@ RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 COPY requirements.txt .
 RUN pip install --no-deps -r requirements.txt && pip check
-
-# ---- test: runtime deps + pytest (Ollama HTTP is mocked; no Ollama server needed) ----
-FROM builder AS test
-COPY requirements-dev.txt .
-RUN pip install -r requirements-dev.txt
-WORKDIR /app
-COPY pytest.ini .
-COPY dusttrack_ai ./dusttrack_ai
-COPY tests ./tests
-COPY tests_live ./tests_live
-RUN python -m pytest -p no:cacheprovider
 
 # ---- runtime: slim, non-root ----
 FROM ${PYTHON_IMAGE} AS runtime

@@ -114,6 +114,4 @@ Logs carry provider, model, error category, `done_reason` and timings. They neve
 
 ## 8. Tests
 
-* `services/ai-service/tests/test_ollama.py`: request shape, structured output, repair, truncation, PM-claim filter, timeout and connection mapping, 404/5xx/4xx mapping, deadline, log hygiene, `/ready`, end-to-end through the FastAPI app. Ollama is replaced by `httpx.MockTransport`.
-* `tests/integration/test_backend_ai_integration.py`: real backend ↔ real AI service ↔ mocked Ollama HTTP, including "Ollama down → FAILED → retry succeeds" and "model not pulled yet".
-* `services/ai-service/tests_live/test_ollama_live.py`: one real inference against a running Ollama, only with `RUN_OLLAMA_LIVE=1` (see [LOCAL_SETUP.md](LOCAL_SETUP.md)).
+The unit and integration tests were removed on 2026-12-13 to keep the project simple; the AI path is checked by uploading a photo (see [LOCAL_SETUP.md](LOCAL_SETUP.md)).

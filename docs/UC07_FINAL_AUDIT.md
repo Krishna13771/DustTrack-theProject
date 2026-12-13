@@ -33,7 +33,7 @@ depend on the day and are kept separate.
 
 | UC07 requirement | Implementation | Status | Evidence |
 | --- | --- | --- | --- |
-| Containerise microservices | 3 services + Ollama, multi-stage Dockerfiles, non-root | VERIFIED | Trivy reports, `run-tests.sh` |
+| Containerise microservices | 3 services + Ollama, multi-stage Dockerfiles, non-root | VERIFIED | Trivy reports, `validate.sh` |
 | Push to ECR | 3 repositories, immutable tags, scan on push | VERIFIED | `06-security/*-ecr-scan-on-push.txt` |
 | EKS cluster with managed nodes | Terraform `cluster` module | VERIFIED | `14-live-redeployment/`, snapshot |
 | Deployments and Services | 4 Deployments, 4 ClusterIP Services | VERIFIED | snapshot |

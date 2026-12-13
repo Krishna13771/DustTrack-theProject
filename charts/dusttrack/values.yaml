@@ -23,8 +23,8 @@ ollama:
   image: ollama/ollama:0.40.21   # official image, not built by us
 
 ingress:
-  certificateArn: ""   # required: ACM certificate for HTTPS on the ALB
-  wafAclArn: ""        # required: AWS WAF web ACL attached to the ALB
+  certificateArn: ""   # ACM certificate for HTTPS on the ALB; empty = HTTP only (Terraform always sets it on EKS)
+  wafAclArn: ""        # AWS WAF web ACL attached to the ALB; empty = no WAF (Terraform always sets it on EKS)
 
 secrets:
   secretsManagerKey: dusttrack/dev/app   # Secrets Manager secret synced by External Secrets

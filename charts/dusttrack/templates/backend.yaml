@@ -10,6 +10,7 @@ metadata:
     app.kubernetes.io/component: api
     {{- include "dusttrack.labels" . | nindent 4 }}
 spec:
+  revisionHistoryLimit: 5   # old ReplicaSets kept for "kubectl rollout undo"; Git (Argo CD) is the full history
   replicas: 1          # SQLite on a RWO volume: single writer. Scale out only after moving to DynamoDB/RDS.
   strategy:
     type: Recreate

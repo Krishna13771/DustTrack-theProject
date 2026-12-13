@@ -23,7 +23,7 @@ flowchart LR
 | Step | Who | What |
 | --- | --- | --- |
 | 1 | developer | pushes code to `dusttrack-eks-deployment` |
-| 2 | GitHub Actions | unit/integration tests, Helm lint + render + kubeconform + 103 manifest rules, Terraform fmt/validate, gitleaks/Trivy/Checkov |
+| 2 | GitHub Actions | frontend build, Helm lint + render + kubeconform, Terraform fmt/validate, gitleaks/Trivy/Checkov |
 | 3 | GitHub Actions | builds the 3 images, Trivy gate (fixable CRITICAL), SBOM, pushes to ECR with the immutable tag `sha-<commit>` |
 | 4 | GitHub Actions | **release**: commits `image.tag: sha-<commit>` to `charts/dusttrack/values-dev.yaml` (`release(dev): …`, by `github-actions[bot]`) |
 | 5 | Argo CD | sees the new commit (polls every 60 s), renders the chart, applies the changed objects |

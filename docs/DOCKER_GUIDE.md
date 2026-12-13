@@ -24,12 +24,7 @@ docker build -t dusttrack-ai:1.0.0       services/ai-service
 | Image | Stages |
 | --- | --- |
 | Frontend | `build` (`npm ci` from the lockfile → `vite build`) → `runtime` (only `dist/` + Nginx config) |
-| Backend / AI | `builder` (venv from the fully pinned `requirements.txt`, then `pip check`) → `test` (adds pytest + tests; **the build fails if the tests fail**) → `runtime` (copies only the venv + app code) |
-
-```bash
-docker build --target test services/backend      # runs 61 backend tests
-docker build --target test services/ai-service   # runs 51 AI tests
-```
+| Backend / AI | `builder` (venv from the fully pinned `requirements.txt`, then `pip check`) → `runtime` (copies only the venv + app code) |
 
 ### Dependency pinning
 

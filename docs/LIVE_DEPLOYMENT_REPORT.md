@@ -151,7 +151,7 @@ scripts/eks/up.sh                                  # terraform init/plan/apply +
 IMAGE_TAG=$(sed -nE 's/^  tag: //p' charts/dusttrack/values-dev.yaml) scripts/eks/push-images.sh   # (~5 min)
 kubectl -n argocd get application dusttrack        # wait for Synced / Healthy (Ollama model download ~10 min)
 DUSTTRACK_INSPECTOR_PASSWORD=... DUSTTRACK_SUPERVISOR_PASSWORD=... \
-  python tests/e2e/eks_cognito_e2e.py https://<alb-hostname> <photo.jpg>
+  python tests/e2e/eks_cognito_e2e.py https://<alb-hostname> <photo.jpg>   # script removed 2026-12-13; result kept as evidence
 ROLLOUT_TO_TAG=<second tag in ECR> scripts/eks/evidence.sh all
 scripts/eks/ese-demo.sh                            # read-only snapshot for the examiner
 scripts/eks/down.sh                                # destroy everything + leftover check

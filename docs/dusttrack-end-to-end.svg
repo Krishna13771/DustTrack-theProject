@@ -1,0 +1,278 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1560" viewBox="0 0 2400 1560"><defs><marker id="m-e07b00" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#e07b00"/></marker><marker id="s-e07b00" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#e07b00"/></marker><marker id="m-2e8b3d" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2e8b3d"/></marker><marker id="s-2e8b3d" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#2e8b3d"/></marker><marker id="m-1f6feb" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1f6feb"/></marker><marker id="s-1f6feb" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#1f6feb"/></marker><marker id="m-8a3ab9" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#8a3ab9"/></marker><marker id="s-8a3ab9" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#8a3ab9"/></marker><marker id="m-6b7280" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6b7280"/></marker><marker id="s-6b7280" viewBox="0 0 10 10" refX="2" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#6b7280"/></marker></defs><rect width="2400" height="1560" fill="#ffffff"/><text x="30" y="48" font-family="Segoe UI, Arial, sans-serif" font-size="34" font-weight="bold" fill="#1f2328" text-anchor="start">DustTrack: how everything fits together, end to end</text>
+<text x="30" y="80" font-family="Segoe UI, Arial, sans-serif" font-size="18" font-weight="normal" fill="#4b5563" text-anchor="start">Road-dust inspection app (3 microservices + Ollama) on Amazon EKS · built with Terraform · shipped with GitHub Actions + Argo CD (GitOps)</text>
+<rect x="30" y="100" width="2340" height="170" rx="14" fill="#fff6ea" stroke="#e07b00" stroke-width="2"/>
+<text x="46" y="130" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="bold" fill="#e07b00" text-anchor="start">① BUILD THE PLATFORM  (operator, once · Terraform)</text>
+<rect x="50" y="145" width="300" height="110" rx="10" fill="#ffffff" stroke="#e07b00" stroke-width="1.5"/>
+<text x="62" y="171" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">Operator laptop</text>
+<text x="62" y="195" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">scripts/eks/up.sh</text>
+<text x="62" y="215" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">terraform plan → type 'apply'</text>
+<text x="62" y="235" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">AWS user with MFA</text>
+<rect x="400" y="145" width="330" height="110" rx="10" fill="#ffffff" stroke="#e07b00" stroke-width="1.5"/>
+<text x="412" y="171" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">Terraform state</text>
+<text x="412" y="195" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">S3 bucket: versioned, encrypted</text>
+<text x="412" y="215" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">state lock (one apply at a time)</text>
+<text x="412" y="235" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">up.sh = build · down.sh = remove</text>
+<rect x="780" y="145" width="860" height="110" rx="10" fill="#ffffff" stroke="#e07b00" stroke-width="1.5"/>
+<text x="792" y="171" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">Terraform · 14 modules (infra/eks)</text>
+<text x="792" y="195" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">network · cluster · storage · ecr · kms · secrets · cognito · tls · waf</text>
+<text x="792" y="215" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">monitoring · governance · cicd · platform · gitops</text>
+<text x="792" y="235" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">→ creates every AWS resource below, installs the cluster add-ons and Argo CD</text>
+<rect x="1690" y="145" width="660" height="110" rx="10" fill="#ffffff" stroke="#e07b00" stroke-width="1.5"/>
+<text x="1702" y="171" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">Destroy button (GitHub Actions)</text>
+<text x="1702" y="195" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">type 'destroy dusttrack-dev' + a reviewer approves</text>
+<text x="1702" y="215" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">OIDC → role dusttrack-terraform-deployer (no stored keys)</text>
+<text x="1702" y="235" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">→ terraform destroy  (only when cleanup is wanted)</text>
+<polyline points="350,200 395,200" fill="none" stroke="#e07b00" stroke-width="3" marker-end="url(#m-e07b00)" stroke-linejoin="round"/>
+<polyline points="735,200 775,200" fill="none" stroke="#e07b00" stroke-width="3" marker-end="url(#m-e07b00)" marker-start="url(#s-e07b00)" stroke-linejoin="round"/>
+<polyline points="1688,200 1645,200" fill="none" stroke="#e07b00" stroke-width="3" stroke-dasharray="8 6" marker-end="url(#m-e07b00)" stroke-linejoin="round"/>
+<polyline points="1210,255 1210,298" fill="none" stroke="#e07b00" stroke-width="3" marker-end="url(#m-e07b00)" stroke-linejoin="round"/>
+<rect x="1216" y="269" width="65.19999999999999" height="22" rx="5" fill="#ffffff" opacity="0.92"/>
+<text x="1222" y="285" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="bold" fill="#e07b00" text-anchor="start">creates</text>
+<rect x="30" y="300" width="545" height="980" rx="14" fill="#eef8ef" stroke="#2e8b3d" stroke-width="2"/>
+<text x="46" y="330" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="bold" fill="#2e8b3d" text-anchor="start">② SHIP CODE  (every git push)</text>
+<rect x="50" y="345" width="505" height="62" rx="10" fill="#ffffff" stroke="#2e8b3d" stroke-width="1.5"/>
+<text x="62" y="371" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">Developer → git push</text>
+<text x="62" y="395" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">branch dusttrack-eks-deployment</text>
+<rect x="50" y="430" width="505" height="92" rx="10" fill="#ffffff" stroke="#2e8b3d" stroke-width="1.5"/>
+<text x="62" y="456" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">GitHub repository</text>
+<text x="62" y="480" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">app code · Helm chart (charts/dusttrack) · Terraform</text>
+<text x="62" y="500" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">values-dev.yaml = image tag that should run</text>
+<polyline points="300,407 300,427" fill="none" stroke="#2e8b3d" stroke-width="3" marker-end="url(#m-2e8b3d)" stroke-linejoin="round"/>
+<rect x="50" y="548" width="505" height="560" rx="10" fill="#ffffff" stroke="#2e8b3d" stroke-width="1.5"/>
+<text x="62" y="575" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#2e8b3d" text-anchor="start">CI/CD pipeline  (.github/workflows/pipeline.yml)</text>
+<rect x="66" y="592" width="473" height="90" rx="10" fill="#f6fbf6" stroke="#a7d3ae" stroke-width="1.5"/>
+<text x="78" y="618" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">1  Test</text>
+<text x="78" y="642" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">unit · integration · frontend build · manifest checks</text>
+<polyline points="300,682 300,692" fill="none" stroke="#2e8b3d" stroke-width="2" marker-end="url(#m-2e8b3d)" stroke-linejoin="round"/>
+<rect x="66" y="694" width="473" height="90" rx="10" fill="#f6fbf6" stroke="#a7d3ae" stroke-width="1.5"/>
+<text x="78" y="720" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">2  Terraform checks</text>
+<text x="78" y="744" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">fmt · validate  (CI never runs apply)</text>
+<polyline points="300,784 300,794" fill="none" stroke="#2e8b3d" stroke-width="2" marker-end="url(#m-2e8b3d)" stroke-linejoin="round"/>
+<rect x="66" y="796" width="473" height="90" rx="10" fill="#f6fbf6" stroke="#a7d3ae" stroke-width="1.5"/>
+<text x="78" y="822" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">3  Security scans</text>
+<text x="78" y="846" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">gitleaks (secrets) · Checkov (IaC) · Trivy</text>
+<polyline points="300,886 300,896" fill="none" stroke="#2e8b3d" stroke-width="2" marker-end="url(#m-2e8b3d)" stroke-linejoin="round"/>
+<rect x="66" y="898" width="473" height="90" rx="10" fill="#f6fbf6" stroke="#a7d3ae" stroke-width="1.5"/>
+<text x="78" y="924" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">4  Build 3 images</text>
+<text x="78" y="948" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">Trivy image scan · SBOM</text>
+<text x="78" y="968" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">push to ECR, tag sha-&lt;commit&gt; (immutable)</text>
+<polyline points="300,988 300,998" fill="none" stroke="#2e8b3d" stroke-width="2" marker-end="url(#m-2e8b3d)" stroke-linejoin="round"/>
+<rect x="66" y="1000" width="473" height="90" rx="10" fill="#f6fbf6" stroke="#a7d3ae" stroke-width="1.5"/>
+<text x="78" y="1026" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">5  Release (GitOps)</text>
+<text x="78" y="1050" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">commit new tag to values-dev.yaml</text>
+<text x="78" y="1070" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">wait for Argo CD → smoke test → git revert if bad</text>
+<polyline points="300,522 300,545" fill="none" stroke="#2e8b3d" stroke-width="3" marker-end="url(#m-2e8b3d)" stroke-linejoin="round"/>
+<rect x="306" y="524" width="118.39999999999999" height="22" rx="5" fill="#ffffff" opacity="0.92"/>
+<text x="312" y="540" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="bold" fill="#2e8b3d" text-anchor="start">push starts it</text>
+<rect x="50" y="1128" width="505" height="132" rx="10" fill="#ffffff" stroke="#2e8b3d" stroke-width="1.5"/>
+<text x="62" y="1154" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">Other workflows</text>
+<text x="62" y="1178" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">Infrastructure: Terraform fmt · validate · Checkov</text>
+<text x="62" y="1198" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">Rollback: revert the release commit (or pick a tag)</text>
+<text x="62" y="1218" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">Destroy: see ①</text>
+<text x="62" y="1238" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">All sign in to AWS with OIDC: no AWS keys in GitHub</text>
+<polyline points="66,1050 40,1050 40,476 48,476" fill="none" stroke="#2e8b3d" stroke-width="3" stroke-dasharray="7 5" marker-end="url(#m-2e8b3d)" stroke-linejoin="round"/>
+<rect x="40" y="774" width="95.6" height="22" rx="5" fill="#ffffff" opacity="0.92"/>
+<text x="46" y="790" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="bold" fill="#2e8b3d" text-anchor="start">commits tag</text>
+<rect x="600" y="300" width="1230" height="980" rx="14" fill="#f4f7fc" stroke="#232f3e" stroke-width="2"/>
+<text x="616" y="330" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="bold" fill="#232f3e" text-anchor="start">AWS · ap-south-1 · one VPC across 2 Availability Zones</text>
+<rect x="615" y="345" width="1200" height="112" rx="10" fill="#e6effa" stroke="#7aa0cf" stroke-width="1.5"/>
+<text x="1800" y="450" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="bold" fill="#4a6fa5" text-anchor="end">public subnets</text>
+<rect x="632" y="370" width="255" height="72" rx="10" fill="#ffffff" stroke="#7aa0cf" stroke-width="1.5"/>
+<text x="644" y="396" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">AWS WAF</text>
+<text x="644" y="420" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">IP reputation · bad inputs · rate limit</text>
+<rect x="930" y="370" width="380" height="72" rx="10" fill="#ffffff" stroke="#7aa0cf" stroke-width="1.5"/>
+<text x="942" y="396" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">Application Load Balancer</text>
+<text x="942" y="420" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">HTTPS 443 (ACM certificate) · port 80 → redirect</text>
+<rect x="1350" y="370" width="200" height="72" rx="10" fill="#ffffff" stroke="#7aa0cf" stroke-width="1.5"/>
+<text x="1362" y="396" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">NAT gateway</text>
+<text x="1362" y="420" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">nodes' outbound traffic</text>
+<rect x="1585" y="370" width="210" height="72" rx="10" fill="#ffffff" stroke="#7aa0cf" stroke-width="1.5"/>
+<text x="1597" y="396" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">Internet gateway</text>
+<text x="1597" y="420" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">entry to the VPC</text>
+<polyline points="887,406 927,406" fill="none" stroke="#1f6feb" stroke-width="3" marker-end="url(#m-1f6feb)" stroke-linejoin="round"/>
+<rect x="615" y="470" width="1200" height="592" rx="10" fill="#eef3f9" stroke="#7aa0cf" stroke-width="1.5"/>
+<text x="630" y="494" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="bold" fill="#4a6fa5" text-anchor="start">private subnets · EKS cluster dusttrack-dev</text>
+<text x="1800" y="494" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="bold" fill="#4a6fa5" text-anchor="end">control plane run by AWS · 2 × m7i-flex.large nodes, one per AZ</text>
+<rect x="632" y="510" width="385" height="118" rx="10" fill="#f1faf2" stroke="#2e8b3d" stroke-width="1.5"/>
+<text x="644" y="536" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#2e8b3d" text-anchor="start">Argo CD  (namespace argocd)</text>
+<text x="644" y="560" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">polls the Git repo every 60 s</text>
+<text x="644" y="580" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">renders the Helm chart</text>
+<text x="644" y="600" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">applies changes → rolling update</text>
+<rect x="1050" y="510" width="745" height="118" rx="10" fill="#ffffff" stroke="#9aa4b2" stroke-width="1.5"/>
+<text x="1062" y="536" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">Cluster add-ons  (installed by Terraform)</text>
+<text x="1062" y="560" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">VPC CNI · CoreDNS · metrics-server (feeds HPA) · Pod Identity</text>
+<text x="1062" y="580" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">EBS + EFS CSI drivers · CloudWatch observability (Container Insights)</text>
+<text x="1062" y="600" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">AWS Load Balancer Controller (makes the ALB) · External Secrets</text>
+<rect x="632" y="645" width="1163" height="400" rx="10" fill="#ffffff" stroke="#232f3e" stroke-width="1.5"/>
+<text x="1780" y="670" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="bold" fill="#232f3e" text-anchor="end">namespace dusttrack  ·  default-deny NetworkPolicies  ·  HPA  ·  PodDisruptionBudgets  ·  probes</text>
+<rect x="650" y="688" width="270" height="132" rx="10" fill="#fbfcfe" stroke="#232f3e" stroke-width="1.5"/>
+<text x="662" y="714" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">frontend  ×2–6</text>
+<text x="662" y="738" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">React + Nginx</text>
+<text x="662" y="758" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">serves the UI,</text>
+<text x="662" y="778" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">proxies /api to backend</text>
+<text x="662" y="798" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">scales on CPU (HPA)</text>
+<rect x="935" y="688" width="270" height="132" rx="10" fill="#fbfcfe" stroke="#232f3e" stroke-width="1.5"/>
+<text x="947" y="714" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">backend  ×1</text>
+<text x="947" y="738" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">FastAPI</text>
+<text x="947" y="758" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">checks the Cognito token</text>
+<text x="947" y="778" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">saves photo · priority 0–100</text>
+<text x="947" y="798" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">roads + inspections DB</text>
+<rect x="1220" y="688" width="270" height="132" rx="10" fill="#fbfcfe" stroke="#232f3e" stroke-width="1.5"/>
+<text x="1232" y="714" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">ai-service  ×2–4</text>
+<text x="1232" y="738" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">FastAPI</text>
+<text x="1232" y="758" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">builds the prompt,</text>
+<text x="1232" y="778" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">validates the model's JSON</text>
+<text x="1232" y="798" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">scales on CPU (HPA)</text>
+<rect x="1505" y="688" width="270" height="132" rx="10" fill="#fbfcfe" stroke="#232f3e" stroke-width="1.5"/>
+<text x="1517" y="714" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">ollama  ×1</text>
+<text x="1517" y="738" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">Qwen2.5-VL-3B (4-bit)</text>
+<text x="1517" y="758" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">CPU · ~2–3 min per photo</text>
+<text x="1517" y="778" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">model loaded at start</text>
+<text x="1517" y="798" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">only ai-service may call it</text>
+<polyline points="920,754 932,754" fill="none" stroke="#1f6feb" stroke-width="3" marker-end="url(#m-1f6feb)" stroke-linejoin="round"/>
+<polyline points="1205,754 1217,754" fill="none" stroke="#1f6feb" stroke-width="3" marker-end="url(#m-1f6feb)" stroke-linejoin="round"/>
+<polyline points="1490,754 1502,754" fill="none" stroke="#1f6feb" stroke-width="3" marker-end="url(#m-1f6feb)" stroke-linejoin="round"/>
+<rect x="650" y="880" width="270" height="150" rx="10" fill="#fbfcfe" stroke="#9aa4b2" stroke-width="1.5"/>
+<text x="662" y="906" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">Secret (synced)</text>
+<text x="662" y="930" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">External Secrets copies</text>
+<text x="662" y="950" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">app secrets from</text>
+<text x="662" y="970" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">Secrets Manager into</text>
+<text x="662" y="990" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">the cluster for backend</text>
+<rect x="935" y="880" width="230" height="150" rx="10" fill="#fff8e6" stroke="#c9a227" stroke-width="1.5"/>
+<text x="947" y="906" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">EBS volume</text>
+<text x="947" y="930" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">SQLite database</text>
+<text x="947" y="950" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">(users' roads,</text>
+<text x="947" y="970" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">inspections, reviews)</text>
+<rect x="1185" y="880" width="300" height="150" rx="10" fill="#fff8e6" stroke="#c9a227" stroke-width="1.5"/>
+<text x="1197" y="906" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">Amazon EFS  (shared)</text>
+<text x="1197" y="930" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">uploaded photos</text>
+<text x="1197" y="950" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">backend writes them,</text>
+<text x="1197" y="970" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">ai-service reads them</text>
+<text x="1197" y="990" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">(both AZs)</text>
+<rect x="1505" y="880" width="270" height="150" rx="10" fill="#fff8e6" stroke="#c9a227" stroke-width="1.5"/>
+<text x="1517" y="906" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">EBS volume</text>
+<text x="1517" y="930" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">the 3 GB model file</text>
+<text x="1517" y="950" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">kept between restarts</text>
+<polyline points="1020,820 1020,877" fill="none" stroke="#6b7280" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#m-6b7280)" stroke-linejoin="round"/>
+<polyline points="1195,820 1195,877" fill="none" stroke="#6b7280" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#m-6b7280)" marker-start="url(#s-6b7280)" stroke-linejoin="round"/>
+<polyline points="1330,820 1330,877" fill="none" stroke="#6b7280" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#m-6b7280)" stroke-linejoin="round"/>
+<polyline points="1640,820 1640,877" fill="none" stroke="#6b7280" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#m-6b7280)" stroke-linejoin="round"/>
+<polyline points="720,628 720,685" fill="none" stroke="#2e8b3d" stroke-width="3" marker-end="url(#m-2e8b3d)" stroke-linejoin="round"/>
+<rect x="726" y="646" width="65.19999999999999" height="22" rx="5" fill="#ffffff" opacity="0.92"/>
+<text x="732" y="662" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="bold" fill="#2e8b3d" text-anchor="start">deploys</text>
+<polyline points="1034,442 1034,638 880,638 880,685" fill="none" stroke="#1f6feb" stroke-width="3" marker-end="url(#m-1f6feb)" stroke-linejoin="round"/>
+<rect x="1040" y="454" width="88.0" height="22" rx="5" fill="#ffffff" opacity="0.92"/>
+<text x="1046" y="470" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="bold" fill="#1f6feb" text-anchor="start">to pod IPs</text>
+<rect x="615" y="1075" width="1200" height="190" rx="10" fill="#f4f7fc" stroke="#9aa4b2" stroke-width="1.2" stroke-dasharray="6 5"/>
+<text x="630" y="1098" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="bold" fill="#4b5563" text-anchor="start">regional AWS services</text>
+<rect x="630" y="1108" width="225" height="145" rx="10" fill="#ffffff" stroke="#9aa4b2" stroke-width="1.5"/>
+<text x="642" y="1134" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">Amazon ECR</text>
+<text x="642" y="1158" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">3 image repos</text>
+<text x="642" y="1178" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">immutable sha tags</text>
+<text x="642" y="1198" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">scan on push</text>
+<text x="642" y="1218" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">nodes pull from here</text>
+<rect x="868" y="1108" width="225" height="145" rx="10" fill="#ffffff" stroke="#9aa4b2" stroke-width="1.5"/>
+<text x="880" y="1134" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">Amazon Cognito</text>
+<text x="880" y="1158" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">user pool, no sign-up</text>
+<text x="880" y="1178" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">groups: inspector,</text>
+<text x="880" y="1198" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">supervisor</text>
+<text x="880" y="1218" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">issues the JWT</text>
+<rect x="1106" y="1108" width="225" height="145" rx="10" fill="#ffffff" stroke="#9aa4b2" stroke-width="1.5"/>
+<text x="1118" y="1134" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">Secrets Manager</text>
+<text x="1118" y="1158" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">app secrets</text>
+<text x="1118" y="1178" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">encrypted with KMS</text>
+<text x="1118" y="1198" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">read by External</text>
+<text x="1118" y="1218" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">Secrets (IRSA)</text>
+<rect x="1344" y="1108" width="210" height="145" rx="10" fill="#ffffff" stroke="#9aa4b2" stroke-width="1.5"/>
+<text x="1356" y="1134" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">AWS KMS</text>
+<text x="1356" y="1158" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">customer keys for</text>
+<text x="1356" y="1178" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">EKS secrets, EBS,</text>
+<text x="1356" y="1198" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">EFS, logs, SNS</text>
+<rect x="1567" y="1108" width="233" height="145" rx="10" fill="#ffffff" stroke="#9aa4b2" stroke-width="1.5"/>
+<text x="1579" y="1134" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">IAM</text>
+<text x="1579" y="1158" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">OIDC for GitHub</text>
+<text x="1579" y="1178" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">IRSA for pods</text>
+<text x="1579" y="1198" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">least privilege</text>
+<text x="1579" y="1218" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">(no keys anywhere)</text>
+<polyline points="555,950 585,950 585,1180 627,1180" fill="none" stroke="#2e8b3d" stroke-width="3" marker-end="url(#m-2e8b3d)" stroke-linejoin="round"/>
+<rect x="464" y="1184" width="95.6" height="22" rx="5" fill="#ffffff" opacity="0.92"/>
+<text x="470" y="1200" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="bold" fill="#2e8b3d" text-anchor="start">push images</text>
+<polyline points="555,505 590,505 590,560 629,560" fill="none" stroke="#2e8b3d" stroke-width="3" stroke-dasharray="7 5" marker-end="url(#m-2e8b3d)" stroke-linejoin="round"/>
+<rect x="464" y="481" width="80.39999999999999" height="22" rx="5" fill="#ffffff" opacity="0.92"/>
+<text x="470" y="497" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="bold" fill="#2e8b3d" text-anchor="start">reads Git</text>
+<rect x="1860" y="300" width="510" height="980" rx="14" fill="#eef4ff" stroke="#1f6feb" stroke-width="2"/>
+<text x="1876" y="330" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="bold" fill="#1f6feb" text-anchor="start">③ USE THE APP</text>
+<rect x="1880" y="345" width="470" height="82" rx="10" fill="#ffffff" stroke="#1f6feb" stroke-width="1.5"/>
+<text x="1892" y="371" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">Inspector / Supervisor</text>
+<text x="1892" y="395" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">browser · signs in with Cognito (JWT)</text>
+<rect x="1880" y="445" width="470" height="82" rx="10" fill="#ffffff" stroke="#1f6feb" stroke-width="1.5"/>
+<text x="1892" y="471" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">Demo shortcut (no domain needed)</text>
+<text x="1892" y="495" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">kubectl port-forward svc/frontend 8081:80</text>
+<text x="1892" y="515" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">→ open http://localhost:8081</text>
+<rect x="1880" y="545" width="470" height="380" rx="10" fill="#ffffff" stroke="#1f6feb" stroke-width="1.5"/>
+<text x="1892" y="571" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#1f6feb" text-anchor="start">What happens to one photo</text>
+<text x="1892" y="598" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="bold" fill="#1f2328" text-anchor="start">1  Supervisor adds a road (+ Add road);</text>
+<text x="1892" y="620" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">    inspectors see it tagged 'To inspect'</text>
+<text x="1892" y="642" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="bold" fill="#1f2328" text-anchor="start">2  Inspector signs in → Cognito token</text>
+<text x="1892" y="664" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="bold" fill="#1f2328" text-anchor="start">3  Uploads a photo: WAF → ALB → frontend</text>
+<text x="1892" y="686" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">    (Nginx) → backend</text>
+<text x="1892" y="708" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="bold" fill="#1f2328" text-anchor="start">4  Backend checks token + image, saves the</text>
+<text x="1892" y="730" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">    photo on EFS, replies 202 straight away</text>
+<text x="1892" y="752" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="bold" fill="#1f2328" text-anchor="start">5  ai-service reads the photo → Ollama</text>
+<text x="1892" y="774" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="bold" fill="#1f2328" text-anchor="start">6  Model answers in JSON → validated →</text>
+<text x="1892" y="796" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">    priority score 0–100 → stored in SQLite</text>
+<text x="1892" y="818" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="bold" fill="#1f2328" text-anchor="start">7  Browser polls every 2 s, shows a timer,</text>
+<text x="1892" y="840" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">    result appears after ~2–3 min</text>
+<text x="1892" y="862" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="bold" fill="#1f2328" text-anchor="start">8  Supervisor reviews / changes the priority;</text>
+<text x="1892" y="884" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="normal" fill="#1f2328" text-anchor="start">    a failed one can be retried</text>
+<rect x="1880" y="945" width="470" height="160" rx="10" fill="#ffffff" stroke="#1f6feb" stroke-width="1.5"/>
+<text x="1892" y="971" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">Who may talk to whom</text>
+<text x="1892" y="995" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">internet → WAF → ALB → frontend only</text>
+<text x="1892" y="1015" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">frontend → backend → ai-service → ollama</text>
+<text x="1892" y="1035" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">NetworkPolicies block everything else</text>
+<text x="1892" y="1055" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">backend + Ollama are never public</text>
+<rect x="1880" y="1125" width="470" height="135" rx="10" fill="#ffffff" stroke="#1f6feb" stroke-width="1.5"/>
+<text x="1892" y="1151" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">Why backend and AI are separate</text>
+<text x="1892" y="1175" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">backend: many fast requests (login, DB)</text>
+<text x="1892" y="1195" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">AI: slow, CPU-heavy (minutes per photo)</text>
+<text x="1892" y="1215" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">a slow or crashed AI never blocks the app</text>
+<polyline points="1880,386 1845,386 1845,357 760,357 760,367" fill="none" stroke="#1f6feb" stroke-width="3" marker-end="url(#m-1f6feb)" stroke-linejoin="round"/>
+<rect x="1594" y="337" width="110.8" height="22" rx="5" fill="#ffffff" opacity="0.92"/>
+<text x="1600" y="353" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="bold" fill="#1f6feb" text-anchor="start">HTTPS request</text>
+<rect x="30" y="1300" width="2340" height="185" rx="14" fill="#f7f0fb" stroke="#8a3ab9" stroke-width="2"/>
+<text x="46" y="1330" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="bold" fill="#8a3ab9" text-anchor="start">④ WATCH, SECURE, CONTROL COST</text>
+<rect x="50" y="1345" width="430" height="120" rx="10" fill="#ffffff" stroke="#8a3ab9" stroke-width="1.5"/>
+<text x="62" y="1371" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">CloudWatch Container Insights</text>
+<text x="62" y="1395" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">node + pod metrics, container logs (Fluent Bit)</text>
+<text x="62" y="1415" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">dashboard 'dusttrack-dev'</text>
+<rect x="500" y="1345" width="400" height="120" rx="10" fill="#ffffff" stroke="#8a3ab9" stroke-width="1.5"/>
+<text x="512" y="1371" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">8 alarms → SNS → e-mail</text>
+<text x="512" y="1395" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">node CPU / memory, failed nodes,</text>
+<text x="512" y="1415" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">pod restarts, Ollama not running …</text>
+<rect x="920" y="1345" width="330" height="120" rx="10" fill="#ffffff" stroke="#8a3ab9" stroke-width="1.5"/>
+<text x="932" y="1371" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">CloudTrail</text>
+<text x="932" y="1395" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">every AWS API call recorded</text>
+<text x="932" y="1415" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">(who changed what)</text>
+<rect x="1270" y="1345" width="330" height="120" rx="10" fill="#ffffff" stroke="#8a3ab9" stroke-width="1.5"/>
+<text x="1282" y="1371" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">AWS Budgets</text>
+<text x="1282" y="1395" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">e-mail alert before spend</text>
+<text x="1282" y="1415" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">passes the monthly limit</text>
+<rect x="1620" y="1345" width="730" height="120" rx="10" fill="#ffffff" stroke="#8a3ab9" stroke-width="1.5"/>
+<text x="1632" y="1371" font-family="Segoe UI, Arial, sans-serif" font-size="17" font-weight="bold" fill="#111" text-anchor="start">Security in layers</text>
+<text x="1632" y="1395" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">WAF · TLS · KMS everywhere · Secrets Manager · IRSA (no keys in pods)</text>
+<text x="1632" y="1415" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#1f2328" text-anchor="start">NetworkPolicies · gitleaks + Checkov + Trivy in CI · OIDC (no keys in GitHub)</text>
+<polyline points="1215,1265 1215,1342" fill="none" stroke="#8a3ab9" stroke-width="3" marker-end="url(#m-8a3ab9)" stroke-linejoin="round"/>
+<rect x="1221" y="1276" width="118.39999999999999" height="22" rx="5" fill="#ffffff" opacity="0.92"/>
+<text x="1227" y="1292" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="bold" fill="#8a3ab9" text-anchor="start">metrics + logs</text>
+<polyline points="480,1400 497,1400" fill="none" stroke="#8a3ab9" stroke-width="2" marker-end="url(#m-8a3ab9)" stroke-linejoin="round"/>
+<line x1="30" y1="1522" x2="80" y2="1522" stroke="#e07b00" stroke-width="4"/>
+<text x="90" y="1527" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start">Terraform builds the platform</text>
+<line x1="367.79999999999995" y1="1522" x2="417.79999999999995" y2="1522" stroke="#2e8b3d" stroke-width="4"/>
+<text x="427.79999999999995" y="1527" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start">code → image → Git → Argo CD → pods</text>
+<line x1="754.8" y1="1522" x2="804.8" y2="1522" stroke="#1f6feb" stroke-width="4"/>
+<text x="814.8" y="1527" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start">a user's request</text>
+<line x1="986.0" y1="1522" x2="1036.0" y2="1522" stroke="#8a3ab9" stroke-width="4"/>
+<text x="1046.0" y="1527" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start">monitoring</text>
+<line x1="1168.0" y1="1522" x2="1218.0" y2="1522" stroke="#6b7280" stroke-width="4"/>
+<text x="1228.0" y="1527" font-family="Segoe UI, Arial, sans-serif" font-size="16" font-weight="normal" fill="#1f2328" text-anchor="start">storage access</text>
+<text x="2370" y="1527" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="normal" fill="#6b7280" text-anchor="end">repo: DustTrack-theProject · branch dusttrack-eks-deployment</text></svg>

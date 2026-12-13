@@ -78,7 +78,7 @@ A short record of each decision, the alternatives considered and the reason for 
 * **Kept:** the Bedrock provider and its override file are unchanged; switching back is `AI_PROVIDER=bedrock`. No local model hosting (no Ollama, PyTorch or TensorFlow) and no new service.
 * **Added field:** `explanation` (why this severity) in the model contract, stored by the backend and shown in the UI. Older records default to `""`.
 
-### D14. Tests run inside Docker
+### D14. Tests run inside Docker (superseded 2026-12-13: unit, integration and E2E tests removed to keep the project simple; Trivy and Checkov stay)
 
 * **Why:** The host had Python 3.14/3.15, but the images use 3.13. Running tests in the same base image (`--target test`) means "tests pass" refers to the exact dependency set that ships. The E2E smoke test and the UI check are dependency-free (stdlib Python, built-in Node `fetch`/`WebSocket` + Chrome DevTools Protocol), so they run anywhere.
 

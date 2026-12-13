@@ -24,7 +24,7 @@ Checked on 2026-12-11/12 (UTC) against account 862994312911, cluster `dusttrack-
 ## 2. Secret scanning
 
 * **Whole git history:** gitleaks v8.24.3 over all refs found 3 matches, all the same line in
-  `tests/integration/test_backend_ai_integration.py` (`auth_secret="integration-secret-…"`), a fixed value for an in-process test client,
+  `tests/integration/test_backend_ai_integration.py` (deleted 2026-12-13, still in Git history; `auth_secret="integration-secret-…"`), a fixed value for an in-process test client,
   not a credential of any system. Reviewed as false positives and recorded in [`.gitleaksignore`](../.gitleaksignore) by fingerprint
   (so a *new* finding on that line would still fail). After that: **no leaks**, exit 0.
 * **Independent pattern scan** of every patch on every branch: AWS key ids, AWS secret keys, private keys, OpenRouter/OpenAI/GitHub/

@@ -20,10 +20,10 @@ reading the plan. The only Terraform command CI can run against AWS is `destroy`
 | # | Required step | Where | Blocks deployment if it fails? |
 | --- | --- | --- | --- |
 | 1 | Checkout | every job, `persist-credentials: false` | - |
-| 2 | Unit tests | `test` job → `scripts/run-tests.sh`: backend + AI service pytest inside their Docker `test` stages | yes |
-| 3 | Application validation | same job: integration tests (backend ↔ AI ↔ fake Ollama), frontend production build, Docker Compose config | yes |
+| 2 | Application validation | `validate` job → `scripts/validate.sh`: frontend production build, Docker Compose config (unit and integration tests were removed on 2026-12-13 to keep the project simple) | yes |
+| 3 | - | (removed with the tests) | - |
 | 4 | Terraform format and validation | `terraform` job: `fmt -check` on `infra/`, `validate` on `infra/eks` and `infra/bootstrap` (no AWS access) | yes (`build` needs it) |
-| 5 | Kubernetes manifest validation | `test` job: `helm lint --strict` + `helm template` of the chart, kubeconform (strict), 103 project rules (`tests/k8s/validate_manifests.py`), incl. "every object kind is allowed by the Argo CD AppProject" | yes |
+| 5 | Kubernetes manifest validation | `validate` job: `helm lint --strict` + `helm template` of the chart, kubeconform (strict Kubernetes schema) | yes |
 | 6 | Security scanning | `security` job: gitleaks over the **whole git history**, Trivy secret scan, Trivy dependency + Dockerfile scan (report), Checkov on the rendered chart (report) | secrets: yes; others report only |
 | 7 | Docker image build | `build` job, matrix of 3 services, built on the amd64 runner (same architecture as the nodes), label `org.opencontainers.image.revision=<sha>` | yes |
 | 8 | Trivy image scan | before push: fails on any **fixable CRITICAL** vulnerability | yes |

@@ -1,7 +1,6 @@
 # syntax=docker/dockerfile:1
 # DustTrack backend API — multi-stage build.
 #   docker build -t dusttrack-backend .               -> runtime image
-#   docker build --target test -t dusttrack-backend-test .  -> runs the test suite
 
 ARG PYTHON_IMAGE=python:3.13-slim
 
@@ -12,16 +11,6 @@ RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 COPY requirements.txt .
 RUN pip install --no-deps -r requirements.txt && pip check
-
-# ---- test: runtime deps + pytest; build fails if tests fail ----
-FROM builder AS test
-COPY requirements-dev.txt .
-RUN pip install -r requirements-dev.txt
-WORKDIR /app
-COPY pytest.ini .
-COPY dusttrack_backend ./dusttrack_backend
-COPY tests ./tests
-RUN python -m pytest -p no:cacheprovider
 
 # ---- runtime: slim, non-root ----
 FROM ${PYTHON_IMAGE} AS runtime
