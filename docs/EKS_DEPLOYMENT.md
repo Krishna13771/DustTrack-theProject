@@ -32,6 +32,9 @@ Default: managed node group of **2 × m7i-flex.large** (2 vCPU, 8 GiB; Free Tier
 
 ## 3. Create the platform (Terraform)
 
+**From GitHub (no laptop needed):** Actions → *Infrastructure* → *Run workflow* → action `create`, confirm `create dusttrack-dev`,
+approve the `infra-create` environment. It plans, refuses any destroy/replace, applies, then starts the CI/CD pipeline. Or locally:
+
 ```bash
 cp infra/eks/terraform.tfvars.example infra/eks/terraform.tfvars   # personal values: IP, e-mail, demo passwords (git-ignored)
 scripts/eks/up.sh        # terraform init + plan + apply (~20 min), then aws eks update-kubeconfig

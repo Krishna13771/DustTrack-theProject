@@ -17,17 +17,21 @@ node_desired_size   = 2
 node_max_size       = 3
 node_disk_size_gb   = 50
 
-create_ecr_repositories     = true # ECR is account-wide; dev owns the repositories
-create_github_oidc_provider = true # one GitHub OIDC provider per account; dev owns it
-github_repository           = "parth1234560/DustTrack-theProject"
-github_owner_id             = "71459513" # public ids: GitHub puts them in the OIDC subject
-github_repository_id        = "1410885009"
-github_branches             = ["dusttrack-eks-deployment", "main"]
-github_environments         = ["eks-dev"]
+create_ecr_repositories = true # ECR is account-wide; dev owns the repositories
+github_repository       = "parth1234560/DustTrack-theProject"
+github_owner_id         = "71459513" # public ids: GitHub puts them in the OIDC subject
+github_repository_id    = "1410885009"
+github_branches         = ["dusttrack-eks-deployment", "main"]
+github_environments     = ["eks-dev"]
 
-# Terraform execution role (infra/bootstrap): cluster-admin so it can remove the Helm/Kubernetes objects,
-# e.g. when the GitHub "Destroy" workflow runs scripts/eks/down.sh.
-cluster_admin_principal_arns = ["arn:aws:iam::862994312911:role/dusttrack-terraform-deployer"]
+# Cluster administrators, listed explicitly (the creator is NOT made admin automatically), so the
+# cluster can be created either by the GitHub Infrastructure workflow (as the Terraform role) or from
+# the laptop (as the IAM user) without a duplicate access entry.
+enable_cluster_creator_admin_permissions = false
+cluster_admin_principal_arns = [
+  "arn:aws:iam::862994312911:role/dusttrack-terraform-deployer",
+  "arn:aws:iam::862994312911:user/parth-terraform",
+]
 
 waf_rate_limit_per_5min = 2000
 monthly_budget_usd      = 50

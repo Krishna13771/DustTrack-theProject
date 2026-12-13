@@ -40,7 +40,7 @@ variable "require_mfa" {
 variable "github_infra_environments" {
   description = "GitHub environments whose jobs may assume the Terraform role (empty = no GitHub access)"
   type        = list(string)
-  default     = ["infra-destroy"]
+  default     = ["infra-create", "infra-destroy"]
 }
 
 variable "github_repository_owner" {

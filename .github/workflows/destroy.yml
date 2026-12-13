@@ -4,13 +4,13 @@
 #   2. delete the app -> the controllers remove the ALB and the EBS volumes
 #   3. terraform destroy of infra/eks (cluster, nodes, VPC, NAT, ECR, Cognito, WAF, alarms, ...)
 #   4. leftover check, uploaded as an artifact
-# Kept on purpose: the Terraform state bucket and the Terraform role (infra/bootstrap), which are
-# needed to build the platform again, and the separate legacy serverless prototype.
+# Kept on purpose: the Terraform state bucket, the Terraform role and the GitHub OIDC provider
+# (infra/bootstrap), which are needed to build the platform again (Infrastructure workflow, "create"), and the separate legacy serverless prototype.
 #
 # Safety: you must type the confirmation text, the run must be on the default branch, and the job
 # runs in the GitHub environment "infra-destroy" (add yourself as required reviewer, so every run
 # waits for one more "Approve" click). AWS access: GitHub OIDC -> role dusttrack-terraform-deployer
-# (infra/bootstrap), which trusts only this repository's "infra-destroy" environment. No AWS keys.
+# (infra/bootstrap), which trusts only this repository's "infra-destroy" and "infra-create" environments. No AWS keys.
 name: Destroy platform
 
 on:
@@ -120,5 +120,5 @@ jobs:
         run: |
           {
             echo "Platform destroyed. Set the repository variable **EKS_DEPLOY_ENABLED=false** so pushes do not try to release."
-            echo "To build it again: scripts/eks/up.sh (then EKS_DEPLOY_ENABLED=true)."
+            echo "To build it again: Actions -> Infrastructure -> Run workflow -> action create (or scripts/eks/up.sh)."
           } >> "$GITHUB_STEP_SUMMARY"

@@ -8,7 +8,7 @@ Four workflows:
 | Workflow | File | Runs on | Does |
 | --- | --- | --- | --- |
 | **CI/CD** | [pipeline.yml](../.github/workflows/pipeline.yml) | every push to `dusttrack-eks-deployment` or `main` (app changes), every pull request to them, manual | test → Terraform checks → security scans → build/scan/push → **release commit** (tag in `charts/dusttrack/values-dev.yaml`) → Argo CD rolls out → CI verifies + smoke test → automatic `git revert` on failure |
-| **Infrastructure** | [infra.yml](../.github/workflows/infra.yml) | changes under `infra/` | `terraform fmt`, `validate` (platform + bootstrap), Checkov on all Terraform |
+| **Infrastructure** | [infra.yml](../.github/workflows/infra.yml) | changes under `infra/`; manual *create* (typed `create dusttrack-dev`, environment `infra-create` with required reviewer, default branch only) | check: `terraform fmt`, `validate` (platform + bootstrap), Checkov. create: OIDC → Terraform role → plan → refuse any destroy/replace → apply → start the CI/CD pipeline |
 | **Destroy platform** | [destroy.yml](../.github/workflows/destroy.yml) | manual, typed confirmation `destroy dusttrack-dev`, environment `infra-destroy` (required reviewer), default branch only | OIDC → Terraform role (`infra/bootstrap`) → `scripts/eks/down.sh`: Argo CD Application, app (ALB, volumes), `terraform destroy`, leftover report (artifact). Keeps the state bucket, the Terraform role and the legacy prototype |
 | **Rollback** | [rollback.yml](../.github/workflows/rollback.yml) | manual (Actions → Rollback → Run workflow) | GitOps rollback: reverts the last `release(dev):` commit, or pins a chosen earlier `sha-` tag; Argo CD rolls back; waits for the rollout |
 

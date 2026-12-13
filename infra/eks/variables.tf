@@ -103,8 +103,8 @@ variable "cluster_admin_principal_arns" {
   type        = list(string)
   default     = []
   validation {
-    condition     = alltrue([for a in var.cluster_admin_principal_arns : can(regex("^arn:aws:iam::[0-9]{12}:role/", a))])
-    error_message = "cluster_admin_principal_arns must be IAM role ARNs."
+    condition     = alltrue([for a in var.cluster_admin_principal_arns : can(regex("^arn:aws:iam::[0-9]{12}:(role|user)/", a))])
+    error_message = "cluster_admin_principal_arns must be IAM role or user ARNs."
   }
 }
 
@@ -204,12 +204,6 @@ variable "github_environments" {
   default     = ["eks-dev"]
 }
 
-variable "create_github_oidc_provider" {
-  description = "Create the GitHub Actions OIDC provider (only one may exist per account)"
-  type        = bool
-  default     = true
-}
-
 # ---------------------------------------------------------------- edge security
 variable "waf_rate_limit_per_5min" {
   description = "AWS WAF: requests per 5 minutes per client IP before blocking"
@@ -290,3 +284,8 @@ variable "argocd_self_heal" {
   default     = false
 }
 
+variable "enable_cluster_creator_admin_permissions" {
+  description = "Make whoever runs terraform apply a cluster admin. false: only cluster_admin_principal_arns (list every admin there)"
+  type        = bool
+  default     = true
+}

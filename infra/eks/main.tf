@@ -63,7 +63,6 @@ module "cicd" {
   github_repository_id = var.github_repository_id
   github_branches      = var.github_branches
   github_environments  = var.github_environments
-  create_oidc_provider = var.create_github_oidc_provider
   ecr_repository_arns  = values(module.ecr.repository_arns)
 }
 
@@ -110,9 +109,11 @@ module "cluster" {
   deployer_group      = "${var.project}-deployers"
 
   cluster_admin_principal_arns = var.cluster_admin_principal_arns
-  addon_versions               = var.eks_addon_versions
-  app_secret_arn               = module.secrets.secret_arn
-  app_kms_key_arn              = module.kms.key_arn
+
+  enable_cluster_creator_admin_permissions = var.enable_cluster_creator_admin_permissions
+  addon_versions                           = var.eks_addon_versions
+  app_secret_arn                           = module.secrets.secret_arn
+  app_kms_key_arn                          = module.kms.key_arn
 
   # Container Insights log groups (with retention) must exist before the
   # CloudWatch agent add-on starts, or the agent creates them without retention.
@@ -202,4 +203,13 @@ module "governance" {
   kms_key_arn        = module.kms.key_arn
   alert_email        = var.alarm_email
   monthly_budget_usd = var.monthly_budget_usd
+}
+
+# The GitHub OIDC provider moved to infra/bootstrap (2026-12-13), which is never destroyed. Forget it
+# here without deleting it from AWS.
+removed {
+  from = module.cicd.aws_iam_openid_connect_provider.github
+  lifecycle {
+    destroy = false
+  }
 }

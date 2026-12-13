@@ -34,10 +34,6 @@ variable "github_branches" {
   type = list(string)
 }
 
-variable "create_oidc_provider" {
-  type = bool
-}
-
 variable "ecr_repository_arns" {
   type = list(string)
 }

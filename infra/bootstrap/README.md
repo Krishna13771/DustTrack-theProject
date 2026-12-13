@@ -83,16 +83,18 @@ The build/release pipeline never uses this role: it has its own OIDC role (`dust
 ## GitHub "Destroy platform" button
 
 The role also trusts GitHub OIDC tokens, but **only** from jobs of this repository (pinned by owner id 71459513 and repository id
-1410885009) running in the GitHub environments in `github_infra_environments` (default `infra-destroy`). The workflow
-[destroy.yml](../../.github/workflows/destroy.yml) uses it to run `scripts/eks/down.sh`. Setup:
+1410885009) running in the GitHub environments in `github_infra_environments` (default `infra-create`, `infra-destroy`). The workflows
+[infra.yml](../../.github/workflows/infra.yml) (action *create*) and [destroy.yml](../../.github/workflows/destroy.yml) use it. Setup:
 
 1. Apply this stack (above); expected plan: *5 to import, 5 to add, 0 to change, 0 to destroy*.
 2. Make the role a cluster admin: `cluster_admin_principal_arns` in `infra/environments/dev/terraform.tfvars` (already set), then
    `terraform plan` of `infra/eks`: *2 to add* (access entry + policy association). Apply.
-3. GitHub → Settings → Environments → **New environment `infra-destroy`** → *Required reviewers*: yourself; *Deployment branches*:
+3. GitHub → Settings → Environments → **New environments `infra-create` and `infra-destroy`** → *Required reviewers*: yourself; *Deployment branches*:
    the default branch only.
 4. GitHub → Settings → Secrets and variables → Actions → Variables: **`AWS_TERRAFORM_ROLE_ARN`** =
    `terraform output -raw terraform_role_arn`.
 
-The OIDC provider is created by the platform stack; its ARN is the same in every rebuild, so the trust keeps working. Set
-`github_infra_environments = []` to remove GitHub's access.
+**GitHub OIDC provider (since 2026-12-13):** this stack owns the account's `token.actions.githubusercontent.com` provider (adopted
+from the platform stack with an `import` block; the platform stack forgets it with a `removed` block). Because this stack is never
+destroyed, GitHub can still sign in after a Destroy, which the *create* button needs. Set `github_infra_environments = []` to
+remove GitHub's access.

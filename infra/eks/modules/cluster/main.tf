@@ -49,7 +49,7 @@ module "eks" {
   cloudwatch_log_group_retention_in_days = 7
 
   authentication_mode                      = "API"
-  enable_cluster_creator_admin_permissions = true # whoever runs terraform apply is cluster admin
+  enable_cluster_creator_admin_permissions = var.enable_cluster_creator_admin_permissions
 
   access_entries = merge(
     {

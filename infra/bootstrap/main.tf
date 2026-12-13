@@ -100,6 +100,25 @@ resource "aws_s3_bucket_lifecycle_configuration" "state" {
 # services the platform uses, to the project region, and - for IAM, S3, ECR, Secrets Manager
 # and Budgets - to this project's name prefixes. It cannot create IAM users or access keys,
 # touch other buckets, or act outside the region.
+# GitHub Actions OIDC provider (one per account). Kept in this stack, which is never destroyed, so the
+# Infrastructure (create) and Destroy workflows can sign in even while the platform does not exist.
+# Adopted from the platform stack (imports.tf); infra/eks only references it.
+resource "aws_iam_openid_connect_provider" "github" {
+  url             = "https://token.actions.githubusercontent.com"
+  client_id_list  = ["sts.amazonaws.com"]
+  thumbprint_list = ["6938fd4d98bab03faadb97b34396831e3780aea1"]
+
+  # the tags it was created with by the platform stack (unchanged by the import)
+  tags = {
+    Project     = "dusttrack"
+    Environment = "dev"
+    ManagedBy   = "terraform"
+    Owner       = "parth"
+    Repository  = "parth1234560/DustTrack-theProject"
+    UseCase     = "UC07"
+  }
+}
+
 resource "aws_iam_role" "terraform" {
   name                 = var.terraform_role_name
   description          = "Runs Terraform for the DustTrack platform (infra/eks); assumed by the operators"
@@ -114,11 +133,11 @@ resource "aws_iam_role" "terraform" {
         Action    = ["sts:AssumeRole", "sts:TagSession"]
         Condition = var.require_mfa ? { Bool = { "aws:MultiFactorAuthPresent" = "true" } } : {}
       }],
-      # GitHub Actions "Destroy" workflow: only jobs of this repository (pinned by owner and repository
-      # ids) running in the protected GitHub environments listed here, e.g. "infra-destroy".
+      # GitHub Actions Infrastructure (create) and Destroy workflows: only jobs of this repository (pinned
+      # by owner and repository ids) running in the protected GitHub environments listed here.
       length(var.github_infra_environments) == 0 ? [] : [{
         Effect    = "Allow"
-        Principal = { Federated = "arn:aws:iam::${local.account_id}:oidc-provider/token.actions.githubusercontent.com" }
+        Principal = { Federated = aws_iam_openid_connect_provider.github.arn }
         Action    = "sts:AssumeRoleWithWebIdentity"
         Condition = {
           StringEquals = {

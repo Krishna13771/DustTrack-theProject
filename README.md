@@ -179,7 +179,7 @@ The project has two separate delivery paths:
 | Defined in | Terraform, `infra/eks/` (14 modules) | Helm chart, `charts/dusttrack/` |
 | Changed by | an operator: `scripts/eks/up.sh` (plan → type `apply`) | a `git push`: the CI/CD pipeline builds and commits the new image tag |
 | Applied by | Terraform, from the operator's machine | **Argo CD**, from inside the cluster (pulls from Git) |
-| Checked in CI by | `infra.yml` and the `terraform` job (fmt, validate, Checkov; never `apply`) | `pipeline.yml` (tests, scans, build, release, verification) |
+| Checked in CI by | `infra.yml` and the `terraform` job (fmt, validate, Checkov); `infra.yml` → *create* builds the platform on request | `pipeline.yml` (tests, scans, build, release, verification) |
 | State kept in | S3 (`dusttrack-eks/terraform.tfstate`, versioned, encrypted, locked) | Git (`values-dev.yaml` holds the running tag) + Argo CD sync history |
 
 ```mermaid
@@ -231,7 +231,7 @@ billing starts), then runs `aws eks update-kubeconfig` so `kubectl` works. Terra
 | 1 | `network` | VPC 10.40.0.0/16, 2 public + 2 private subnets in 2 AZs, internet gateway, 1 NAT gateway, flow logs |
 | 1 | `kms` | customer-managed KMS key for Secrets Manager, EFS, logs, CloudTrail and the alarm SNS topic |
 | 1 | `ecr` | 3 private repositories (`dusttrack-frontend/backend/ai`), immutable tags, scan on push, lifecycle policy |
-| 1 | `cicd` | GitHub OIDC provider + role `dusttrack-dev-github-actions` (ECR push to the 3 repos, `eks:DescribeCluster`; trust pinned to this repo's ids) |
+| 1 | `cicd` | role `dusttrack-dev-github-actions` (trusts the GitHub OIDC provider owned by `infra/bootstrap`) (ECR push to the 3 repos, `eks:DescribeCluster`; trust pinned to this repo's ids) |
 | 1 | `cognito` | user pool, app client, groups `inspector` / `supervisor`, the 2 demo users |
 | 2 | `secrets` | Secrets Manager secret `dusttrack/dev/app` (generated auth secret, internal API token, Cognito ids) |
 | 2 | `cluster` | EKS 1.36 control plane, managed node group (2 × m7i-flex.large, private subnets), 8 pinned add-ons (VPC CNI with network policy, CoreDNS, kube-proxy, Pod Identity agent, metrics-server, EBS CSI, EFS CSI, CloudWatch observability), IRSA roles per controller, access entry for the CI role |
@@ -333,8 +333,14 @@ flowchart LR
 | 4 | **Build** (frontend, backend, ai in parallel) | sign in to AWS with **OIDC** (no keys) → `docker build` (amd64) → Trivy image gate → CycloneDX SBOM (artifact) → push `sha-<commit>` to ECR (immutable) → digest in the run summary | a fixable CRITICAL CVE |
 | 5 | **Release** (environment `eks-dev`, one at a time) | commit `image.tag: sha-<commit>` to `charts/dusttrack/values-dev.yaml` as `release(dev): sha-<commit>` (bot commit, does not retrigger) → OIDC → kubeconfig (read-only `view`) → `scripts/eks/wait-for-release.sh` waits until backend, ai-service and frontend run the new tag and their rollouts finish (15 min max) → smoke test `https://<ALB>/healthz` and `/api/health` → release report | rollout or smoke test fails → **`git revert`** of the release commit, push, wait for Argo CD to roll back; job stays red |
 
-**b) Infrastructure** ([infra.yml](.github/workflows/infra.yml)), on changes under `infra/`: `terraform fmt`, `validate` (platform and
-bootstrap), Checkov on all Terraform. It never runs `plan` against AWS or `apply`.
+**b) Infrastructure** ([infra.yml](.github/workflows/infra.yml)):
+* **check** (automatic on changes under `infra/`, or *Run workflow → action `check`*): `terraform fmt`, `validate` (platform and
+  bootstrap), Checkov on all Terraform. No AWS access.
+* **create**, the **one-click build**: *Actions → Infrastructure → Run workflow*, action `create`, type `create dusttrack-dev`, then
+  approve the run (GitHub environment `infra-create` with you as required reviewer). It signs in through OIDC as the Terraform role,
+  runs `terraform plan`, **refuses if anything would be destroyed or replaced**, applies (about 25 min), checks the cluster and
+  Argo CD, then starts the CI/CD pipeline, which builds the images into the new ECR; Argo CD deploys them. Personal values come
+  from the repository secrets `ALARM_EMAIL` and `DEMO_PASSWORDS` (HCL map `{inspector1="...", supervisor1="..."}`), both optional.
 
 **c) Rollback** ([rollback.yml](.github/workflows/rollback.yml)), manual (*Actions → Rollback → Run workflow*): with an empty `tag` it
 reverts the last `release(dev):` commit; with a tag (e.g. `sha-33e87f2`) it releases that tag. Argo CD deploys it; the workflow
@@ -346,8 +352,9 @@ required reviewer). It signs in through OIDC as the Terraform role `dusttrack-te
 only for this repository's `infra-destroy` environment) and runs `scripts/eks/down.sh`: deletes the Argo CD Application, deletes the
 app (the controllers remove the ALB and EBS volumes), `terraform destroy` of everything in `infra/eks` (about 15-20 min), then a
 leftover check shown in the run summary and saved as an artifact. It refuses to run on a wrong confirmation text or from another
-branch, and never runs at the same time as a release. Kept on purpose: the state bucket and the Terraform role (needed to build
-again) and the separate legacy prototype. Afterwards set `EKS_DEPLOY_ENABLED=false`; build again with `scripts/eks/up.sh`.
+branch, and never runs at the same time as a release. Kept on purpose: the state bucket, the Terraform role and the GitHub OIDC provider
+(needed to build again) and the separate legacy prototype. Afterwards set `EKS_DEPLOY_ENABLED=false`; build again with the
+Infrastructure workflow (*create*) or `scripts/eks/up.sh`.
 
 Plus **Dependabot** ([.github/dependabot.yml](.github/dependabot.yml)): pull requests for updates of GitHub Actions, Docker base images, pip, npm and Terraform.
 
@@ -364,16 +371,16 @@ Plus **Dependabot** ([.github/dependabot.yml](.github/dependabot.yml)): pull req
 | Identity | AWS | Kubernetes |
 | --- | --- | --- |
 | Operator (`parth-terraform`, MFA) | everything (Terraform) | cluster admin |
-| Destroy workflow (`dusttrack-terraform-deployer`, OIDC, environment `infra-destroy` only) | Terraform role: project services in ap-south-1 and project name prefixes only; cannot create IAM users/keys or delete the state bucket | cluster admin (to remove the app before `terraform destroy`) |
+| Infrastructure *create* and Destroy workflows (`dusttrack-terraform-deployer`, OIDC, environments `infra-create` / `infra-destroy` only) | Terraform role: project services in ap-south-1 and project name prefixes only; cannot create IAM users/keys or delete the state bucket | cluster admin (creates the cluster; removes the app before `terraform destroy`) |
 | CI (`dusttrack-dev-github-actions`, OIDC, this repo + 2 branches + `eks-dev` only) | push to 3 ECR repos, describe the cluster | **`view`** in `dusttrack` (read rollouts; no changes, no secrets) |
 | Argo CD (in cluster) | none | applies only this repo's chart into `dusttrack`; no cluster-wide kinds, no quota/limit/RBAC |
 | Controllers (IRSA) | each its own role: LB controller, External Secrets (one secret), EBS/EFS CSI, CloudWatch | their own service accounts |
 
 **One-time GitHub setup** (Settings → Secrets and variables → Actions → **Variables** → *Repository variables*):
 `AWS_DEPLOY_ROLE_ARN`, `EKS_CLUSTER_NAME` (from `terraform -chdir=infra/eks output`) and `EKS_DEPLOY_ENABLED=true`, plus an
-environment named `eks-dev`. Without them, test and scan jobs still run and build/release are skipped. For the Destroy button also:
-variable `AWS_TERRAFORM_ROLE_ARN` (`terraform -chdir=infra/bootstrap output -raw terraform_role_arn`) and an environment
-`infra-destroy` with yourself as required reviewer.
+environment named `eks-dev`. Without them, test and scan jobs still run and build/release are skipped. For the create and Destroy buttons also:
+variable `AWS_TERRAFORM_ROLE_ARN` (`terraform -chdir=infra/bootstrap output -raw terraform_role_arn`), environments
+`infra-create` and `infra-destroy` with yourself as required reviewer, and (optional) secrets `ALARM_EMAIL` and `DEMO_PASSWORDS`.
 
 **Status (2026-12-12):** first GitOps release green end to end: [run 49003775264](https://github.com/parth1234560/DustTrack-theProject/actions/runs/49003775264)
 built `sha-12a54cd`, committed `release(dev): sha-12a54cd`, Argo CD synced all 33 objects (Synced/Healthy), CI verified the rollout

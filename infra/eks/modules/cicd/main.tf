@@ -6,7 +6,8 @@
 
 locals {
   oidc_url = "token.actions.githubusercontent.com"
-  oidc_arn = var.create_oidc_provider ? aws_iam_openid_connect_provider.github[0].arn : "arn:aws:iam::${var.account_id}:oidc-provider/${local.oidc_url}"
+  # The provider itself is owned by infra/bootstrap (never destroyed); referenced here by its fixed ARN.
+  oidc_arn = "arn:aws:iam::${var.account_id}:oidc-provider/${local.oidc_url}"
   # Subjects GitHub puts in the OIDC token:
   #   build jobs (no environment)  -> repo:<owner>/<repo>:ref:refs/heads/<branch>
   #   deploy/rollback jobs          -> repo:<owner>/<repo>:environment:<environment>
@@ -25,14 +26,6 @@ locals {
     [for b in var.github_branches : "repo:${local.subject_repo}:ref:refs/heads/${b}"],
     [for e in var.github_environments : "repo:${local.subject_repo}:environment:${e}"],
   )
-}
-
-resource "aws_iam_openid_connect_provider" "github" {
-  count = var.create_oidc_provider ? 1 : 0
-
-  url             = "https://${local.oidc_url}"
-  client_id_list  = ["sts.amazonaws.com"]
-  thumbprint_list = ["6938fd4d98bab03faadb97b34396831e3780aea1"]
 }
 
 data "aws_iam_policy_document" "trust" {

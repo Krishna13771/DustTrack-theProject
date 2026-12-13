@@ -73,3 +73,9 @@ variable "addon_versions" {
   description = "Pinned EKS add-on versions (one per add-on)"
   type        = map(string)
 }
+
+variable "enable_cluster_creator_admin_permissions" {
+  description = "Make whoever runs terraform apply a cluster admin (false: only cluster_admin_principal_arns)"
+  type        = bool
+  default     = true
+}
