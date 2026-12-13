@@ -1,9 +1,7 @@
 #!/bin/sh
 # DustTrack: Ollama model initialisation for the OFFICIAL ollama/ollama image.
-# Single source of truth used by BOTH environments:
-#   Docker Compose : mounted read-only; mode "serve" is the container command
-#   Kubernetes     : ConfigMap (Helm chart); mode "init" runs in an initContainer
-#                    that shares the model PVC, mode "serve" in the main container
+# Mounted from a ConfigMap (Helm chart): mode "init" runs in an initContainer that
+# shares the model PVC, mode "serve" in the main container.
 #
 # Lifecycle:
 #   1. start "ollama serve"           4. pull it ONLY if missing (retry with backoff)

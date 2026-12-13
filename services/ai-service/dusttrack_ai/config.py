@@ -14,10 +14,8 @@ class Settings(BaseSettings):
     # Ollama is the only inference provider. No fallback to another provider or to fake output.
     ai_provider: Literal["ollama"] = "ollama"
 
-    # ---- Ollama (separate container / Kubernetes Deployment) ----
-    # Required, environment-specific: no default is baked into the code.
-    #   Docker Compose: http://ollama:11434
-    #   AWS EKS:        http://ollama-inference:11434
+    # ---- Ollama (its own Kubernetes Deployment) ----
+    # Required: no default is baked into the code. On EKS: http://ollama-inference:11434
     ollama_base_url: str
     # Verified Ollama library tag for Qwen2.5-VL-3B-Instruct, Q4_K_M: qwen2.5vl:3b-q4_K_M
     ollama_model: str = Field(min_length=1)

@@ -13,10 +13,10 @@ The platform team wants to evaluate Kubernetes on AWS with **self-healing, scali
 | UC07 key task | Where it is done |
 | --- | --- |
 | 1. EKS cluster with a managed node group (Terraform) | [infra/eks/modules/cluster](../infra/eks/modules/cluster/main.tf), `scripts/eks/up.sh` |
-| 2. Push images to ECR | `scripts/eks/push-images.sh` (verified with `1.0.0`–`1.2.0`, immutable tags); every commit: [pipeline.yml](../.github/workflows/pipeline.yml) `build` job (tag `sha-<git sha>`) |
+| 2. Push images to ECR | every commit (earlier also a manual script, verified with `1.0.0`–`1.2.0`, removed 2026-12-13): [pipeline.yml](../.github/workflows/pipeline.yml) `build` job (tag `sha-<git sha>`) |
 | 3. Deployment, Service and Ingress manifests | [charts/dusttrack/](../charts/dusttrack/) (`*-deployment.yaml`, `ingress.yaml`) |
 | 4. HPA and readiness/liveness probes | [charts/dusttrack/templates/hpa.yaml](../charts/dusttrack/templates/hpa.yaml); probes on every container |
-| 5. Rolling update and rollback with kubectl | `scripts/eks/demo.sh rollout|rollback`, pipeline auto-rollback, [rollback.yml](../.github/workflows/rollback.yml) |
+| 5. Rolling update and rollback with kubectl | `kubectl rollout undo`, pipeline auto-rollback, [rollback.yml](../.github/workflows/rollback.yml) |
 
 | Mandatory AWS service | How it is used |
 | --- | --- |
@@ -107,7 +107,7 @@ PDBs: frontend, ai-service (minAvailable 1) · replicas spread over both nodes �
 
 | Pillar | How DustTrack addresses it |
 | --- | --- |
-| Operational excellence | Everything as code (Terraform, manifests, pipeline); one-command create/deploy/destroy scripts; `scripts/eks/evidence.sh` reruns every demo and records the output; structured JSON logs; `kubernetes.io/change-cause` on every rollout; CloudTrail audit log |
+| Operational excellence | Everything as code (Terraform, manifests, pipeline); one-command create/deploy/destroy scripts; structured JSON logs; `kubernetes.io/change-cause` on every rollout; CloudTrail audit log |
 | Security | No long-lived keys in CI (GitHub OIDC); IRSA per controller; namespace-scoped CI RBAC; KMS for EKS secrets, Secrets Manager, EFS, logs; TLS at the ALB; NetworkPolicies; Pod Security Admission; private nodes; IMDSv2; Trivy + Checkov scans |
 | Reliability | Multi-AZ subnets; replicas spread across nodes; PodDisruptionBudgets; readiness/liveness/startup probes; ReplicaSets self-heal; zero-downtime RollingUpdate (`maxUnavailable: 0`); automatic rollback; failed AI calls stored as `FAILED` and retryable, never lost |
 | Performance efficiency | HPA; right-sized requests/limits; quantized model (Q4_K_M) to run on CPU; model preloaded at start and kept in memory (`keep_alive: -1`), so the first photo does not pay the 1-3 min load |
@@ -130,7 +130,7 @@ PDBs: frontend, ai-service (minAvailable 1) · replicas spread over both nodes �
 
 ## 4a. Recorded evidence (first build, 2026-12-11 morning; redeployment results in LIVE_DEPLOYMENT_REPORT.md)
 
-Recorded with `scripts/eks/evidence.sh`; the full output is in [docs/evidence/](evidence/). A probe requested `https://<ALB>/healthz` every 0.5 s during each change.
+Recorded with an evidence script (removed 2026-12-13); the full output is in [docs/evidence/](evidence/). A probe requested `https://<ALB>/healthz` every 0.5 s during each change.
 
 | Scenario | What happened | Requests during the change |
 | --- | --- | --- |
@@ -149,9 +149,8 @@ What made the rollouts lossless (first recording dropped one request per change)
 # 0. Before the session (billing starts):
 cp infra/eks/terraform.tfvars.example infra/eks/terraform.tfvars   # set your IP /32 and e-mail
 scripts/eks/up.sh                                   # Terraform: VPC, EKS, add-ons, Argo CD ... (~25 min)
-# Argo CD deploys the tag named in charts/dusttrack/values-dev.yaml; ECR is empty after a rebuild, so push that tag
-# (or push a commit: CI builds sha-<commit> and releases it). Ollama pulls the model on first start (~5-10 min).
-IMAGE_TAG=$(sed -nE 's/^  tag: //p' charts/dusttrack/values-dev.yaml) scripts/eks/push-images.sh
+# ECR is empty after a rebuild: run the pipeline once (GitHub → Actions → CI/CD → Run workflow); CI builds
+# sha-<commit>, pushes it and commits the tag; Argo CD deploys it. Ollama pulls the model on first start (~5-10 min).
 kubectl -n argocd get application dusttrack         # Synced / Healthy
 
 # 1. Architecture + IaC: show infra/eks modules, terraform state list, the AWS console
@@ -160,20 +159,18 @@ terraform -chdir=infra/eks state list | head -40
 # 2. App works end to end: open https://<ALB> (accept the certificate warning), upload a photo
 
 # 3. Self-healing
-scripts/eks/demo.sh self-heal backend               # pod deleted -> replaced
-scripts/eks/demo.sh crash ai-service                # container killed -> restarted -> alarm e-mail
+kubectl -n dusttrack delete pod <frontend-pod>      # pod deleted -> the ReplicaSet replaces it
 
 # 4. Scaling (HPA)
-scripts/eks/demo.sh hpa-load 4                      # watch frontend replicas 2 -> 4..6
-scripts/eks/demo.sh hpa-stop                        # scales back in after ~5 min (stabilisation window)
+scripts/eks/hpa-test.sh                             # CPU load -> 2 -> 6 / 2 -> 4 pods -> back to 2 (~9 min)
 
 # 5. CI/CD rolling update: change something visible, commit, push
 git commit -am "feat(frontend): ..." && git push    # Actions: test -> scan -> ECR -> release commit; Argo CD rolls out
 kubectl -n argocd get application dusttrack -w      # OutOfSync -> Synced, Progressing -> Healthy
-scripts/eks/demo.sh history frontend
+kubectl -n dusttrack rollout history deploy/frontend
 
 # 6. Rollback with kubectl
-scripts/eks/demo.sh rollback frontend               # kubectl rollout undo; Argo CD shows OutOfSync (drift from Git)
+kubectl -n dusttrack rollout undo deploy/frontend    # Argo CD shows OutOfSync (drift from Git)
 # back to Git's version: sync in the Argo CD UI, or see docs/GITOPS_ARGOCD.md; GitOps rollback: Actions -> Rollback
 
 # 7. Monitoring: CloudWatch dashboard (terraform output cloudwatch_dashboard_url), alarm history, SNS mail
@@ -182,7 +179,7 @@ scripts/eks/demo.sh rollback frontend               # kubectl rollout undo; Argo
 scripts/eks/down.sh                                 # deletes ALB/volumes, terraform destroy, writes evidence
 ```
 
-*Re-record at any time:* `ROLLOUT_TO_TAG=<second tag> scripts/eks/evidence.sh all` (about 25 minutes; output in rubric-numbered folders). *Also capture live:* screenshots of `kubectl get nodes,pods,hpa,ingress`, the HPA scaling, `rollout history` before/after rollback, a green pipeline run, the dashboard, an alarm e-mail and `docs/evidence/13-cleanup/cleanup-*.txt`.
+*Recorded evidence* (2026-12-11/12, made with an evidence script removed on 2026-12-13) is in rubric-numbered folders under [docs/evidence/](evidence/). *Also capture live:* screenshots of `kubectl get nodes,pods,hpa,ingress`, the HPA scaling, `rollout history` before/after rollback, a green pipeline run, the dashboard, an alarm e-mail and `docs/evidence/13-cleanup/cleanup-*.txt`.
 
 ## 6. Cost estimate (ap-south-1, on-demand, approximate)
 
@@ -226,7 +223,7 @@ scripts/eks/down.sh                                 # deletes ALB/volumes, terra
 
 **Accepted findings (documented, not ignored):**
 * *Terraform:* module sources pinned by exact version, not commit hash; ECR uses AES-256 instead of KMS (switching would recreate the repositories); 7-day log retention (cost); no automatic rotation of the internal API token; Cognito advanced security (threat protection) not enabled (needs the paid Plus plan); demo passwords are in the Terraform state (encrypted S3 bucket).
-* *EKS API endpoint:* public but IAM-authenticated, because GitHub-hosted runners have too many IP ranges to allow-list (40-CIDR limit). Stricter option (Argo CD pulls from inside, so only CI's read-only checks need the endpoint): your IP only and deploy with `scripts/eks/deploy.sh`, or a self-hosted runner inside the VPC with a private-only endpoint.
+* *EKS API endpoint:* public but IAM-authenticated, because GitHub-hosted runners have too many IP ranges to allow-list (40-CIDR limit). Stricter option (Argo CD pulls from inside, so only CI's read-only checks need the endpoint): your IP only (Argo CD still deploys; CI's rollout check then cannot run), or a self-hosted runner inside the VPC with a private-only endpoint.
 * *Not available on this account:* Amazon GuardDuty (EKS protection) and larger instance types, because the account is on the AWS Free Tier plan. Both are the first additions for production.
 * *ECR scan on push* only reports images pushed as a single manifest (the pipeline builds with `--provenance=false`); images pushed by hand from Docker Desktop (OCI index) show no scan result. Trivy in CI scans every image either way.
 * *IMDS hop limit 2* (required by the CloudWatch agent); app pods are blocked from the metadata service by NetworkPolicy.

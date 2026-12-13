@@ -128,7 +128,7 @@ spec:
             claimName: ollama-models
         - name: scripts
           configMap:
-            name: ollama-scripts      # files/ensure-model.sh (the same file Docker Compose mounts)
+            name: ollama-scripts      # files/ensure-model.sh
             defaultMode: 0555
 
 ---

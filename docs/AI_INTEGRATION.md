@@ -5,7 +5,7 @@ The AI service has exactly **one** provider: a self-hosted **Qwen2.5-VL-3B-Instr
 | Setting | Value |
 | --- | --- |
 | `AI_PROVIDER` | `ollama` (the only accepted value; anything else fails at startup) |
-| `OLLAMA_BASE_URL` | `http://ollama:11434` in Docker Compose, `http://ollama-inference:11434` on EKS |
+| `OLLAMA_BASE_URL` | `http://ollama-inference:11434` (ClusterIP Service on EKS) |
 | `OLLAMA_MODEL` | `qwen2.5vl:3b-q4_K_M` |
 
 The earlier mock, Amazon Bedrock and OpenRouter providers were removed; see [DEVELOPMENT_DECISIONS.md](DEVELOPMENT_DECISIONS.md). Container topology, model initialisation, storage and network boundaries are in [AI_INFERENCE_ARCHITECTURE.md](AI_INFERENCE_ARCHITECTURE.md).
@@ -114,4 +114,4 @@ Logs carry provider, model, error category, `done_reason` and timings. They neve
 
 ## 8. Tests
 
-The unit and integration tests were removed on 2026-12-13 to keep the project simple; the AI path is checked by uploading a photo (see [LOCAL_SETUP.md](LOCAL_SETUP.md)).
+The unit and integration tests were removed on 2026-12-13 to keep the project simple; the AI path is checked by uploading a photo in the app.

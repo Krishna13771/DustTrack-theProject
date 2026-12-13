@@ -1,7 +1,7 @@
 # DustTrack API Documentation
 
-* **Base URL:** `http://localhost:8080/api` (through Nginx). All paths below are relative to `/api`.
-* **Interactive docs:** <http://localhost:8080/api/docs> (Swagger UI). The OpenAPI JSON is at `/api/openapi.json`.
+* **Base URL:** `https://<ALB hostname>/api` (through the ALB and Nginx), or `http://localhost:8081/api` with `kubectl -n dusttrack port-forward svc/frontend 8081:80`. All paths below are relative to `/api`.
+* **Interactive docs:** `/api/docs` on the same host (Swagger UI). The OpenAPI JSON is at `/api/openapi.json`.
 * **Auth:** `Authorization: Bearer <access_token>` from `POST /auth/login`. Every route except `/health` and `/auth/login` requires it.
 * **Format:** JSON in `snake_case`, ISO-8601 UTC timestamps.
 * **Errors:** always use this envelope:
@@ -19,7 +19,7 @@ Validation errors (422) add `details: [{field, message}]`.
 | Method | Path | Role | Purpose |
 | --- | --- | --- | --- |
 | GET | `/health` | public | Backend health (database + AI reachability) |
-| POST | `/auth/login` | public | Sign in (local dev adapter) |
+| POST | `/auth/login` | public | Sign in (Amazon Cognito) |
 | GET | `/auth/me` | any | Current user |
 | GET | `/segments` | any | List road segments with latest-inspection summary |
 | GET | `/segments/{id}` | any | Segment details |
@@ -51,16 +51,16 @@ Validation errors (422) add `details: [{field, message}]`.
 
 ```json
 // request
-{ "username": "inspector1", "password": "inspector-demo" }
+{ "username": "inspector1", "password": "<password>" }
 // 200
 { "access_token": "eyJ…", "token_type": "bearer", "expires_at": "2026-12-10T23:00:00Z",
-  "user": { "id": "USR-INSPECTOR-1", "username": "inspector1", "display_name": "Demo Inspector", "role": "inspector" },
-  "auth_mode": "local" }
+  "user": { "id": "<cognito sub>", "username": "inspector1", "display_name": "inspector1", "role": "inspector" },
+  "auth_mode": "cognito" }
 ```
 
 `401 INVALID_CREDENTIALS` is returned for both an unknown user and a wrong password.
 
-With `AUTH_MODE=cognito` (EKS) the same request is checked by Amazon Cognito: `access_token` is the Cognito **ID token** (RS256), `user.id` is the Cognito `sub`, the role comes from the user's Cognito group and `auth_mode` is `"cognito"`. Extra errors: `401 PASSWORD_CHANGE_REQUIRED` (user still has a temporary password), `403 FORBIDDEN` (user in no DustTrack group), `503 AUTH_UNAVAILABLE` (Cognito unreachable).
+The request is checked by Amazon Cognito: `access_token` is the Cognito **ID token** (RS256), `user.id` is the Cognito `sub` and the role comes from the user's Cognito group. Extra errors: `401 PASSWORD_CHANGE_REQUIRED` (user still has a temporary password), `403 FORBIDDEN` (user in no DustTrack group), `503 AUTH_UNAVAILABLE` (Cognito unreachable).
 
 ### GET /segments
 

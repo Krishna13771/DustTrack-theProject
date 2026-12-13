@@ -47,8 +47,6 @@ spec:
           envFrom:
             - configMapRef: { name: dusttrack-config }
           env:
-            - name: AUTH_SECRET
-              valueFrom: { secretKeyRef: { name: dusttrack-secrets, key: AUTH_SECRET } }
             - name: INTERNAL_API_TOKEN
               valueFrom: { secretKeyRef: { name: dusttrack-secrets, key: INTERNAL_API_TOKEN } }
             # Users and passwords live in Cognito; the backend only needs the pool ids.

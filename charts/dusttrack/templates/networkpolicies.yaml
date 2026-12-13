@@ -218,22 +218,3 @@ spec:
             except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16]
       ports:
         - { protocol: TCP, port: 443 }
----
-# HPA demo only (scripts/eks/demo.sh hpa-load): load pods may call the frontend.
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: load-generator-egress-to-frontend
-  namespace: {{ .Release.Namespace }}
-  labels:
-    {{- include "dusttrack.labels" . | nindent 4 }}
-spec:
-  podSelector:
-    matchLabels: { app: load-generator }
-  policyTypes: ["Egress"]
-  egress:
-    - to:
-        - podSelector:
-            matchLabels: { app.kubernetes.io/name: frontend }
-      ports:
-        - { protocol: TCP, port: 8080 }

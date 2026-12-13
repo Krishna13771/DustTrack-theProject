@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Render the Helm chart (charts/dusttrack) for a real cluster, exactly as Argo CD renders it.
 #   AWS_ACCOUNT_ID=... AWS_REGION=... ACM_CERTIFICATE_ARN=... WAF_ACL_ARN=... IMAGE_TAG=sha-abc1234 scripts/eks/render.sh > rendered.yaml
-# Used by deploy.sh (manual deploy without Argo CD), down.sh (delete the app before terraform destroy)
-# and the tests. CHANGE_CAUSE (optional) shows up in "kubectl rollout history".
+# Used by down.sh (delete the app before terraform destroy). CHANGE_CAUSE (optional) shows up in "kubectl rollout history".
 source "$(dirname "$0")/common.sh"
 need helm
 : "${AWS_ACCOUNT_ID:?set AWS_ACCOUNT_ID}" "${AWS_REGION:?set AWS_REGION}" "${ACM_CERTIFICATE_ARN:?set ACM_CERTIFICATE_ARN}" "${WAF_ACL_ARN:?set WAF_ACL_ARN}"

@@ -43,14 +43,14 @@ env:
 
 jobs:
   validate:
-    name: Validate (frontend build, Compose, Helm chart)
+    name: Validate (frontend build, Helm chart)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Frontend production build, Compose config, Helm lint + render + kubeconform.
+      # Frontend production build, Helm lint + render + kubeconform.
       - name: Validate
         run: sh scripts/validate.sh
 

@@ -1,4 +1,4 @@
-"""Demonstration seed data for local development.
+"""Demonstration road segments, seeded into an empty database.
 
 SEG-001..SEG-003 reuse the IDs, names, wards and coordinates from the legacy
 DynamoDB seed (infra/terraform/modules/database/main.tf). The remaining
@@ -9,8 +9,7 @@ Coordinates are approximate and for demonstration only.
 import logging
 
 from ..core.config import Settings
-from ..core.security import hash_password
-from ..models.domain import RoadCategory, Role, Segment, User
+from ..models.domain import RoadCategory, Segment
 from .base import SegmentRepository, UserRepository
 
 logger = logging.getLogger(__name__)
@@ -49,26 +48,4 @@ def seed_demo_data(settings: Settings, segments: SegmentRepository, users: UserR
             segments.upsert(segment)
         logger.info("Seeded %d demo road segments", len(DEMO_SEGMENTS))
 
-    if settings.auth_mode != "local":
-        return  # users live in the identity provider (Cognito), not in the local database
-
-    demo_users = [
-        ("USR-INSPECTOR-1", "inspector1", "Demo Inspector", Role.INSPECTOR, settings.demo_inspector_password),
-        ("USR-SUPERVISOR-1", "supervisor1", "Demo Supervisor", Role.SUPERVISOR, settings.demo_supervisor_password),
-    ]
-    for user_id, username, display_name, role, password in demo_users:
-        if not password:
-            logger.warning("No password configured for demo user %s; user not created", username)
-            continue
-        existing = users.get(user_id)
-        # Re-hash only if the configured password changed, so restarts are cheap.
-        if existing and _same_password(existing.password_hash, password):
-            continue
-        users.upsert(User(user_id, username, display_name, role, hash_password(password)))
-        logger.info("Provisioned local demo user %s (%s)", username, role.value)
-
-
-def _same_password(stored_hash: str, password: str) -> bool:
-    from ..core.security import verify_password
-
-    return verify_password(password, stored_hash)
+    # Users are not seeded: they live in Amazon Cognito (infra/eks/modules/cognito).

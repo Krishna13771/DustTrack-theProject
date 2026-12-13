@@ -1,8 +1,7 @@
 #!/usr/bin/env sh
 # Offline validation in Docker (no local Python, no Ollama, no AWS, no cluster).
 #   1. frontend production build     (compile check)
-#   2. Docker Compose config         (syntax + interpolation)
-#   3. Helm chart                    (helm lint, render, strict Kubernetes schema)
+#   2. Helm chart                    (helm lint, render, strict Kubernetes schema)
 # Security scanning (Trivy, Checkov) runs in the CI "security" and "build" jobs.
 set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -13,11 +12,9 @@ trap 'rm -rf "$OUT"' EXIT
 HOST_OUT="$OUT"
 if command -v cygpath >/dev/null 2>&1; then HOST_OUT="$(cygpath -m "$OUT")"; fi
 
-echo "==> [1/3] Frontend build"
+echo "==> [1/2] Frontend build"
 docker build --target build -t dusttrack-frontend-build services/frontend
-echo "==> [2/3] Docker Compose configuration"
-docker compose config -q && echo "docker-compose.yml is valid"
-echo "==> [3/3] Helm chart and Kubernetes manifests (offline; never contacts a cluster)"
+echo "==> [2/2] Helm chart and Kubernetes manifests (offline; never contacts a cluster)"
 # Rendered exactly as Argo CD does (values-dev.yaml); the certificate and WAF ARNs, which Terraform
 # passes to Argo CD, are replaced by syntactically valid placeholders.
 HELM_ARGS="--namespace dusttrack -f charts/dusttrack/values-dev.yaml

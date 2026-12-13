@@ -11,7 +11,7 @@ aws sts get-caller-identity                       # right account (862994312911)
 aws eks update-kubeconfig --name dusttrack-dev --region ap-south-1
 kubectl get nodes                                  # 2 x Ready
 kubectl -n dusttrack get pods                      # all Running, READY n/n
-scripts/eks/ese-demo.sh                            # read-only snapshot, saved under docs/evidence/14-live-redeployment/
+kubectl -n dusttrack get deploy,hpa,svc,ingress    # workloads, autoscalers, Services, ALB
 ```
 
 * Open browser tabs: the app (ALB URL from `terraform -chdir=infra/eks output`), CloudWatch dashboard `dusttrack-dev`,
@@ -46,7 +46,7 @@ and takes about a minute. If time is short, open the evidence file instead.
 * Do not run `up.sh`, `down.sh` or `terraform apply`.
 * Do not delete the Argo CD Application or change its sync settings live. Do not show the Argo CD admin password on screen (log in before the session).
 * Do not delete the backend or Ollama pod: each has one replica, so the app would stop for a while (Ollama reloads a 3 GB model).
-* Do not run `evidence.sh hpa`: it creates load for several minutes. Show the recorded file.
+* `scripts/eks/hpa-test.sh` takes about 9 minutes: run it before the session or show the recorded file.
 * Do not show `.env`, `terraform.tfvars`, Secrets Manager values or `kubectl get secret -o yaml`.
 
 ## If something breaks

@@ -29,8 +29,8 @@ Gaps and their status: [ESE_UC07_GAP_ANALYSIS.md](ESE_UC07_GAP_ANALYSIS.md). Evi
 * **What:** EKS 1.36, managed node group (EC2), VPC (public/private, NAT), IAM (roles, OIDC, IRSA, access entries), ECR, ALB via the
   AWS Load Balancer Controller, Container Insights, plus Cognito, WAF, EFS, EBS, Secrets Manager, KMS, SNS, CloudTrail.
 * **Where:** `infra/eks/modules/*`, `charts/dusttrack/`.
-* **Demonstrate:** `scripts/eks/ese-demo.sh` (cluster, node group, add-ons, nodes per AZ, ECR images, workloads, Services all ClusterIP,
-  Ingress); `scripts/eks/evidence.sh targets` (ALB, listeners, healthy targets = pod IPs, WAF association); sign in and assess a photo.
+* **Demonstrate:** `kubectl get nodes -L topology.kubernetes.io/zone`, `kubectl -n dusttrack get deploy,svc,ingress` (cluster, node group, add-ons, nodes per AZ, ECR images, workloads, Services all ClusterIP,
+  Ingress); EC2 → Target groups (ALB, listeners, healthy targets = pod IPs) and the WAF association; sign in and assess a photo.
 * **Evidence:** `evidence/02-aws-infrastructure/`, `evidence/14-live-redeployment/`.
 
 ## C. Infrastructure as Code and automation (10)
@@ -51,7 +51,7 @@ Gaps and their status: [ESE_UC07_GAP_ANALYSIS.md](ESE_UC07_GAP_ANALYSIS.md). Evi
   the cluster.
 * **Rolling strategy:** `maxSurge 1`, `maxUnavailable 0`, ALB pod readiness gate, `preStop` drain, 30 s deregistration delay.
 * **Where:** `.github/workflows/pipeline.yml`, `rollback.yml`, `infra.yml`; Helm chart `charts/dusttrack/` (`templates/{frontend,backend,ai-service,ollama}.yaml`, `values-dev.yaml`); Argo CD in `infra/eks/modules/gitops`; [GITOPS_ARGOCD.md](GITOPS_ARGOCD.md).
-* **Demonstrate:** a commit → pipeline → `release(dev):` commit → Argo CD Synced/Healthy (run 49003775264); `kubectl rollout undo` → Argo CD OutOfSync → sync back to Git (86/86 and 103/103 OK); `evidence.sh rollout` (update + undo, 0 failed requests), `evidence.sh failed-rollout` (bad tag; old pods keep serving; undo).
+* **Demonstrate:** a commit → pipeline → `release(dev):` commit → Argo CD Synced/Healthy (run 49003775264); `kubectl rollout undo` → Argo CD OutOfSync → sync back to Git (86/86 and 103/103 OK); recorded rollout + undo (0 failed requests) and failed rollout (bad tag; old pods keep serving; undo) in `docs/evidence/09-*` and `10-*`.
 * **Evidence:** `evidence/05-cicd/` (incl. `2026-12-12-gitops-argocd.txt`, `2026-12-12-gitops-e2e.txt`), `evidence/09-rolling-update/` (incl. `2026-12-12-gitops-kubectl-undo-and-resync.txt`), `evidence/10-rollback/`.
 
 ## E. Security and DevSecOps (8)
@@ -62,7 +62,7 @@ Gaps and their status: [ESE_UC07_GAP_ANALYSIS.md](ESE_UC07_GAP_ANALYSIS.md). Evi
   capability-dropped containers; PSA; Trivy + Checkov + Dependabot; CloudTrail.
 * **Where:** `infra/eks/modules/{cicd,cluster,kms,secrets,cognito,waf,governance}`, `charts/dusttrack/templates/networkpolicies.yaml`, `.github/workflows/`.
 * **Demonstrate:** wrong password → 401, no/tampered token → 401, supervisor uploading → 403; `kubectl get networkpolicy`;
-  `kubectl -n dusttrack get externalsecret`; WAF on the ALB (`evidence.sh targets`).
+  `kubectl -n dusttrack get externalsecret`; WAF on the ALB (EC2 → Load balancers → Integrations).
 * **Evidence:** `evidence/06-security/`.
 
 ## F. Monitoring, logging and reliability (7)
@@ -70,7 +70,7 @@ Gaps and their status: [ESE_UC07_GAP_ANALYSIS.md](ESE_UC07_GAP_ANALYSIS.md). Evi
 * **What:** Container Insights (metrics + application logs), control-plane, VPC flow and WAF logs; dashboard (nodes, pods, restarts, HPA
   replicas, ALB traffic/errors/latency, AI inference latency, app errors); 8 alarms → SNS e-mail; probes on every workload; self-healing.
 * **Where:** `infra/eks/modules/monitoring`, [OPERATIONS_RUNBOOK.md](OPERATIONS_RUNBOOK.md).
-* **Demonstrate:** `evidence.sh self-heal`, `crash`, `failed-rollout`; open the dashboard; show the restart alarm.
+* **Demonstrate:** delete a pod (`kubectl -n dusttrack delete pod <pod>`) and watch it come back; `scripts/eks/hpa-test.sh`; open the dashboard; show the restart alarm.
 * **Evidence:** `evidence/07-monitoring/`, `evidence/11-self-healing/`, `evidence/04-kubernetes/` (probes).
 
 ## G. Cost awareness and resource hygiene (3)
@@ -88,7 +88,7 @@ Gaps and their status: [ESE_UC07_GAP_ANALYSIS.md](ESE_UC07_GAP_ANALYSIS.md). Evi
 
 ## I. Demonstration and viva (7)
 
-* **Demo script:** [UC07_SUBMISSION.md §5](UC07_SUBMISSION.md) and `scripts/eks/ese-demo.sh`.
+* **Demo script:** [UC07_SUBMISSION.md §5](UC07_SUBMISSION.md) and [ESE_DEMO_GUIDE.md](ESE_DEMO_GUIDE.md).
 * **Viva:** [VIVA_BY_RUBRIC.md](VIVA_BY_RUBRIC.md) (by criterion, as in the evaluation sheet) and [VIVA_QUESTIONS.md](VIVA_QUESTIONS.md) (69, by topic).
 * **Demo script:** [ESE_DEMO_GUIDE.md](ESE_DEMO_GUIDE.md) (5–7 minutes, with fallback evidence per step).
 * **Individual contribution:** Parth Pathak built the EKS platform (all commits on `dusttrack-eks-deployment`): application services,

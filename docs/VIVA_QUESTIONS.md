@@ -26,7 +26,7 @@ Recorded: `evidence/11-self-healing/` (15/15 requests OK).
 
 **6. Container restart vs pod replacement?**
 If a container's process dies or its liveness probe fails, the kubelet restarts the container in the same pod (restart count +1, same
-pod name). If the pod itself is deleted or its node fails, the controller creates a new pod. `evidence.sh crash` vs `self-heal` shows both.
+pod name). If the pod itself is deleted or its node fails, the controller creates a new pod. The recorded crash and self-heal runs in `docs/evidence/11-self-healing/` show both.
 
 ## Services, Ingress and networking
 
@@ -86,7 +86,7 @@ the rollout or the smoke test fails. Recorded: `evidence/09-rolling-update/` and
 
 **20. What happens if you deploy an image tag that does not exist?**
 New pods get ImagePullBackOff and never become Ready, so with `maxUnavailable: 0` no old pod is removed: users are unaffected. Then
-`rollout undo`. Recorded by `evidence.sh failed-rollout`.
+`rollout undo`. Recorded in `docs/evidence/10-rollback/`.
 
 **21. What does a PodDisruptionBudget protect against?**
 Voluntary disruptions (node drain, upgrade): `minAvailable: 1` for frontend and AI service means a drain cannot evict the last pod. It
@@ -254,7 +254,7 @@ about one photo per 2-3 minutes. Scaling it means GPU nodes or larger nodes and 
 **54. Why EKS and not just one EC2 instance running Docker Compose?**
 One instance is one failure domain: an instance or AZ failure stops everything, updates mean downtime, and scaling means a bigger
 instance. On EKS, crashed containers restart, stateless services run on two nodes in two AZs and scale with load, releases roll out
-pod by pod and roll back with one command, and pods are isolated by NetworkPolicies. Compose is still used for local development.
+pod by pod and roll back with one command, and pods are isolated by NetworkPolicies. A Compose version for local development lives on branch `local-setup`.
 
 **55. How do you show environment parity without paying for a second cluster?**
 `infra/environments/dev` and `prod` use the same Terraform modules with different values (CIDR, AZ count, NAT per AZ, node counts,

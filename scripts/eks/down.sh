@@ -22,7 +22,6 @@ tmp="$(mktemp)"; trap 'rm -f "$tmp"' EXIT
 if "$(dirname "$0")/render.sh" > "$tmp" 2>/dev/null; then
   kubectl delete -f "$tmp" --ignore-not-found --wait=true --timeout=10m || true
 fi
-kubectl -n "$NS" delete deployment load-generator --ignore-not-found || true
 
 log "Wait for the load balancer to disappear"
 for _ in $(seq 1 30); do

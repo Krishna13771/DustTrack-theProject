@@ -56,7 +56,7 @@ kubectl top pods -n dusttrack                 # the CPU numbers the HPA sees (me
 ```
 
 Scale-out needs CPU above 60 % of the pods' **requests** and adds up to 2 pods per 30 s; scale-in waits for a 120 s stabilisation window and then removes 1 pod per minute (`charts/dusttrack/templates/hpa.yaml`, short on purpose so it is visible in a demo). Generate load and
-watch: `scripts/eks/evidence.sh hpa` (recorded run: 2 → 5 in about 1 minute, back to 2 in about 4 minutes,
+watch: `scripts/eks/hpa-test.sh` (2026-12-13: frontend 2 → 6 → 2, ai-service 2 → 4 → 2, both PASS; earlier recorded run: 2 → 5 in about 1 minute, back to 2 in about 4 minutes,
 [evidence](evidence/08-hpa/2026-12-11-redeploy-hpa-scaling.txt)). Dashboard widget: *Running pods per workload (HPA scaling)*.
 
 ## 4. Nodes

@@ -18,7 +18,7 @@ The brief (UC07, *Microservice Deployment on Amazon EKS*) asks for five things. 
 | UC07 task | DustTrack's answer | Show |
 | --- | --- | --- |
 | 1. Containerise the microservices | 3 services, multi-stage Dockerfiles, non-root | `services/*/Dockerfile` |
-| 2. Push images to ECR | `push-images.sh` and the CI `build` job | ECR console / `aws ecr describe-images` |
+| 2. Push images to ECR | the CI `build` job | ECR console / `aws ecr describe-images` |
 | 3. Create the EKS cluster with IaC | Terraform, 14 modules, 152 resources | `infra/eks/` |
 | 4. Deploy with Deployments, Services, Ingress | Helm chart `charts/dusttrack/`, deployed by Argo CD, ALB Ingress | `kubectl get all,ingress -n dusttrack` |
 | 5. Rolling update and rollback | `maxSurge 1 / maxUnavailable 0`; release by Git commit + Argo CD; `kubectl rollout undo`; auto `git revert` in CI | `docs/evidence/09-rolling-update/` |
@@ -117,7 +117,7 @@ Tool: **GitHub Actions**, file [`.github/workflows/pipeline.yml`](../.github/wor
 
 | # | Job | What it does | If it fails |
 | --- | --- | --- | --- |
-| 1 | **Validate** | frontend build, Docker Compose config, Helm lint + render, kubeconform (Kubernetes schema) | nothing is built |
+| 1 | **Validate** | frontend build, Helm lint + render, kubeconform (Kubernetes schema) | nothing is built |
 | 2 | **Security scans** | Trivy (leaked secrets, vulnerable dependencies), Checkov on the rendered Helm chart | nothing is built |
 | 3 | **Build, scan and push** (×3) | builds each image, Trivy blocks any fixable CRITICAL vulnerability, creates an SBOM, pushes `sha-<commit>` to ECR | nothing is deployed |
 | 4 | **Release (GitOps)** | commits the new tag to `charts/dusttrack/values-dev.yaml`; **Argo CD** in the cluster sees the commit (≤ 60 s), renders the Helm chart and does the rolling update; CI waits (read-only) for the new image and the rollout, then smoke-tests `/healthz` and `/api/health` through the ALB | **automatic `git revert`** of the release commit → Argo CD rolls back to the last good version |
@@ -166,7 +166,7 @@ Run in a terminal with kubeconfig set (`aws eks update-kubeconfig --name dusttra
 | 7 | `kubectl rollout history deploy/frontend -n dusttrack` then `kubectl rollout undo deploy/frontend -n dusttrack`, then `kubectl -n argocd get application dusttrack` | "Every rollout is recorded with its cause; undo goes back one version with zero downtime. Argo CD now shows OutOfSync: the cluster differs from Git. A sync puts Git's version back." |
 | 8 | GitHub → Actions → latest CI/CD run, then the `release(dev): sha-…` commit, then the Argo CD UI (port-forward) | "Test → scan → build → commit the tag; Argo CD pulls it and deploys; CI verifies and reverts on failure." |
 | 9 | CloudWatch dashboard `dusttrack-dev` | "Nodes, pods, ALB traffic and errors, AI latency; alarms e-mail us." |
-| 10 | `scripts/eks/ese-demo.sh` | "A read-only snapshot of the whole platform for the record." |
+| 10 | `kubectl -n argocd get application dusttrack` | "Synced and Healthy: what runs is exactly what is in Git." |
 
 If the live system misbehaves, switch to the recorded evidence in [docs/evidence/](evidence/README.md): each scenario has a file with
 every request's status code.

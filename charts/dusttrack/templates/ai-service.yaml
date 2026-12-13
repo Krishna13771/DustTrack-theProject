@@ -1,5 +1,4 @@
-# DustTrack AI microservice: the SAME image as Docker Compose; only the
-# ConfigMap differs (OLLAMA_BASE_URL=http://ollama-inference:11434).
+# DustTrack AI microservice. Calls Ollama at OLLAMA_BASE_URL=http://ollama-inference:11434 (ConfigMap).
 apiVersion: apps/v1
 kind: Deployment
 metadata:

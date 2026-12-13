@@ -97,8 +97,7 @@ More: [architecture](docs/ARCHITECTURE.md) · [platform decisions](docs/DESIGN_D
 | Tool | What it does in DustTrack | Where |
 | --- | --- | --- |
 | **Docker** (multi-stage builds) | Packages each service into a small image: a builder stage installs dependencies, a slim runtime stage runs as non-root without build tools. | `services/*/Dockerfile` |
-| **Docker Buildx** | Builds `linux/amd64` images for the EKS nodes, also from a Windows/ARM laptop. | `scripts/eks/push-images.sh` |
-| **Docker Compose** | Runs the whole app locally (frontend, backend, AI service, Ollama) with one command and no AWS. | `docker-compose.yml` |
+| **Docker Buildx** | Builds `linux/amd64` images for the EKS nodes in CI. | `.github/workflows/pipeline.yml` |
 
 ### AWS services
 
@@ -154,7 +153,7 @@ More: [architecture](docs/ARCHITECTURE.md) · [platform decisions](docs/DESIGN_D
 | **terraform-aws-modules** (vpc 5.21, eks 20.37, iam 5.60) | Well-tested community modules for the VPC, the EKS cluster and the IRSA roles. | `modules/network`, `modules/cluster` |
 | **Helm, Kubernetes, TLS, Random providers** | Let Terraform install Helm charts, create namespaces/RBAC, generate the self-signed certificate and passwords. | `infra/eks/versions.tf` |
 | **S3 backend with lock file** | Keeps Terraform state remote, encrypted, versioned and locked against parallel runs. | `infra/eks/versions.tf` |
-| **Bash scripts** | One command each: `up.sh` (create), `push-images.sh`, `deploy.sh`, `evidence.sh` (record demos), `ese-demo.sh` (snapshot), `down.sh` (destroy + check). | `scripts/eks/` |
+| **Bash scripts** | One command each: `up.sh` (create the platform), `hpa-test.sh` (HPA test), `down.sh` (destroy + check, also run by the Destroy workflow). Building, pushing and deploying images is done only by CI/CD and Argo CD. | `scripts/eks/` |
 | **AWS CLI** | Used by the scripts for kubeconfig, ECR login and the evidence and clean-up checks. | `scripts/eks/` |
 
 ### CI/CD, testing and security scanning
@@ -284,7 +283,7 @@ Argo CD settings that matter: `prune: true` (objects removed from Git are delete
 #### How the AI model gets ready (Ollama start-up)
 
 Loading the 3 GB model into memory takes 1-3 minutes on CPU. Ollama therefore loads it **when it starts**, not when the first photo
-arrives, and keeps it loaded. One script does it, in Kubernetes and in Docker Compose ([ensure-model.sh](charts/dusttrack/files/ensure-model.sh)):
+arrives, and keeps it loaded. One script does it ([ensure-model.sh](charts/dusttrack/files/ensure-model.sh)):
 
 ```
 init container  "ensure-model.sh init":  start Ollama → download the model only if it is not on the volume → verify → exit
@@ -299,8 +298,7 @@ main container  "ensure-model.sh serve": start Ollama → load the model into me
 | Liveness | `GET /api/version` | passes | restarts Ollama only if the server hangs |
 
 The wait is in the **readiness** probe on purpose: a failing readiness probe only holds traffic back, however long the load takes,
-while a failing startup probe would kill the container and start the load again. In Docker Compose the `ollama` health check does
-the same job (ready file + `ollama show`), so `ai-service`, `backend` and `frontend` start only after the model is loaded.
+while a failing startup probe would kill the container and start the load again.
 
 *Why:* before 2026-12-13 the first photo after a start loaded the model itself, and Ollama unloaded it again after 30 idle minutes.
 That photo could pass the AI service's 240 s limit and fail with `OLLAMA_TIMEOUT` (on a laptop the load alone took 144 s). After the
@@ -383,36 +381,23 @@ and smoke test; end-to-end test 23/23 afterwards. `kubectl rollout undo` + Argo 
 requests ([evidence](docs/evidence/05-cicd/README.md)). The earlier push-based deploy ([run 48939842573](https://github.com/parth1234560/DustTrack-theProject/actions/runs/48939842573))
 and its OIDC fix are kept in the same evidence folder.
 
-## Run it locally (no AWS needed)
-
-Needs Docker with Compose v2 and about 8 GB of memory for Docker.
+## Validate the code (no AWS needed)
 
 ```bash
-docker compose up --build -d --wait   # first run downloads the model (~3.2 GB) once
-# open http://localhost:8080   ·   API docs: http://localhost:8080/api/docs
-docker compose down                   # stop (data and model are kept)
+sh scripts/validate.sh             # frontend build, Helm lint + kubeconform (runs in Docker)
 ```
 
-Sign in as `inspector1` / `inspector-demo` or `supervisor1` / `supervisor-demo` (change them in `.env`).
-
-Validation (runs in Docker):
-
-```bash
-sh scripts/validate.sh             # frontend build, Compose config, Helm lint + kubeconform
-```
-
-Guide and troubleshooting: [docs/LOCAL_SETUP.md](docs/LOCAL_SETUP.md)
+This branch is cloud-only. The local Docker Compose version of the app lives on branch `local-setup`.
 
 ## Deploy to AWS
 
 ```bash
 cp infra/eks/terraform.tfvars.example infra/eks/terraform.tfvars   # region, your IP, alert e-mail
 scripts/eks/up.sh                                # Terraform builds everything, incl. Argo CD   (~25 min)
-# Argo CD then deploys the tag in charts/dusttrack/values-dev.yaml. On a fresh account push that tag first:
-IMAGE_TAG=$(sed -nE 's/^  tag: //p' charts/dusttrack/values-dev.yaml) scripts/eks/push-images.sh   # (~5 min)
-# ...or simply git push: the pipeline builds, pushes and releases a new tag.
+# ECR is empty after a rebuild: run the pipeline once (GitHub → Actions → CI/CD → Run workflow, or git push).
+# It builds and pushes the images and commits the new tag; Argo CD then deploys it.
 
-scripts/eks/evidence.sh all                      # record rollout, rollback, self-heal, crash, HPA
+scripts/eks/hpa-test.sh                          # optional: HPA scale-out -> scale-in test
 scripts/eks/down.sh                              # destroy everything + clean-up check
 ```
 
@@ -425,7 +410,7 @@ Full guide: [docs/EKS_DEPLOYMENT.md](docs/EKS_DEPLOYMENT.md)
 
 ## What was proven on the live cluster
 
-Recorded twice on 2026-12-11 with `scripts/eks/evidence.sh`, probing the public URL every 0.5 s: on the first build (then destroyed)
+Recorded twice on 2026-12-11 with an evidence script (since removed), probing the public URL every 0.5 s: on the first build (then destroyed)
 and on a full redeployment from zero ([report](docs/LIVE_DEPLOYMENT_REPORT.md), [evidence](docs/evidence/README.md)):
 
 | Scenario | First build | Redeployment |
@@ -464,7 +449,7 @@ Trade-offs that were accepted, and why: [docs/UC07_SUBMISSION.md §7](docs/UC07_
 services/      frontend · backend · ai-service   (each with Dockerfile and tests)
 charts/        Helm chart dusttrack: Deployments, Services, Ingress, HPA, PDB, NetworkPolicies, PVCs, ExternalSecret
 infra/eks/     Terraform: 14 modules (network, cluster, cognito, waf, gitops/Argo CD, monitoring, governance, ...)
-scripts/eks/   up · push-images · render · wait-for-release · deploy (no Argo CD) · demo · evidence · down
+scripts/eks/   up · render · wait-for-release · hpa-test · down · common (shared helpers)
 .github/       pipeline (CI/CD) · rollback · infra checks · Dependabot
 tests/         end-to-end, integration and manifest validation
 docs/          guides, decisions, UC07 submission, recorded evidence
@@ -491,7 +476,7 @@ docs/          guides, decisions, UC07 submission, recorded evidence
 | [DEVELOPMENT_DECISIONS.md](docs/DEVELOPMENT_DECISIONS.md) | Every decision with alternatives and reasons (D1–D21) |
 | [API_DOCUMENTATION.md](docs/API_DOCUMENTATION.md) | REST API reference |
 | [AI_INTEGRATION.md](docs/AI_INTEGRATION.md) · [AI_INFERENCE_ARCHITECTURE.md](docs/AI_INFERENCE_ARCHITECTURE.md) | Prompt, output schema, model lifecycle |
-| [LOCAL_SETUP.md](docs/LOCAL_SETUP.md) · [DOCKER_GUIDE.md](docs/DOCKER_GUIDE.md) | Running and building locally |
+| [DOCKER_GUIDE.md](docs/DOCKER_GUIDE.md) | How the images are built and hardened |
 
 ---
 

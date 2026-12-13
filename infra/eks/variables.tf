@@ -251,7 +251,7 @@ variable "monthly_budget_usd" {
 
 # ---------------------------------------------------------------- GitOps (Argo CD)
 variable "enable_gitops" {
-  description = "Install Argo CD and let it deploy the application from Git (false: deploy with scripts/eks/deploy.sh)"
+  description = "Install Argo CD and let it deploy the application from Git (false: no Argo CD; the chart must then be applied by hand)"
   type        = bool
   default     = true
 }

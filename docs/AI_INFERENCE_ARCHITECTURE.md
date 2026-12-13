@@ -5,30 +5,30 @@
 DustTrack has exactly **three application microservices** (frontend, backend, AI) and **one supporting inference service** (Ollama). Ollama is infrastructure: it has no DustTrack business logic, it only serves the model.
 
 ```
-                Docker Compose (local)                          AWS EKS (namespace dusttrack)
-┌──────────────────────────────────────────────┐   ┌─────────────────────────────────────────────────┐
-│ frontend ──▶ backend ──▶ ai-service           │   │ frontend ──▶ backend ──▶ ai-service             │
-│                              │                │   │                              │                  │
-│                 http://ollama:11434           │   │           http://ollama-inference:11434          │
-│                              ▼                │   │                              ▼                  │
-│                    ollama container           │   │             ollama Deployment (1 pod)           │
-│               (official ollama/ollama)        │   │   initContainer model-init + ollama container    │
-│                              │                │   │                              │                  │
-│              volume ollama-models             │   │             PVC ollama-models (EBS gp3)         │
-│          └─ qwen2.5vl:3b-q4_K_M (3.2 GB)      │   │          └─ qwen2.5vl:3b-q4_K_M (3.2 GB)        │
-└──────────────────────────────────────────────┘   └─────────────────────────────────────────────────┘
+                  AWS EKS (namespace dusttrack)
+┌─────────────────────────────────────────────────┐
+│ frontend ──▶ backend ──▶ ai-service             │
+│                              │                  │
+│           http://ollama-inference:11434          │
+│                              ▼                  │
+│             ollama Deployment (1 pod)           │
+│   initContainer model-init + ollama container    │
+│                              │                  │
+│             PVC ollama-models (EBS gp3)         │
+│          └─ qwen2.5vl:3b-q4_K_M (3.2 GB)        │
+└─────────────────────────────────────────────────┘
 ```
 
-| | Local Docker Compose | AWS EKS |
-| --- | --- | --- |
-| `AI_PROVIDER` | `ollama` | `ollama` |
-| `OLLAMA_BASE_URL` | `http://ollama:11434` (Compose service DNS) | `http://ollama-inference:11434` (ClusterIP Service DNS) |
-| `OLLAMA_MODEL` | `qwen2.5vl:3b-q4_K_M` | `qwen2.5vl:3b-q4_K_M` |
-| Ollama runtime | container from `ollama/ollama:0.40.21` | Deployment from `ollama/ollama:0.40.21` |
-| Model storage | Docker named volume `ollama-models` | PersistentVolumeClaim `ollama-models` |
-| Initialisation | `ensure-model.sh serve` as the container entrypoint | `ensure-model.sh init` in an initContainer |
-| "Ready" signal | Compose health check `ollama show <model>` | readiness probe `ollama show <model>` |
-| AI service image | `dusttrack-ai` | the **same** `dusttrack-ai` image (from ECR) |
+| Setting | Value on EKS |
+| --- | --- |
+| `AI_PROVIDER` | `ollama` |
+| `OLLAMA_BASE_URL` | `http://ollama-inference:11434` (ClusterIP Service DNS) |
+| `OLLAMA_MODEL` | `qwen2.5vl:3b-q4_K_M` |
+| Ollama runtime | Deployment from `ollama/ollama:0.40.21` |
+| Model storage | PersistentVolumeClaim `ollama-models` |
+| Initialisation | `ensure-model.sh init` in an initContainer, then `ensure-model.sh serve` (loads the model before Ready) |
+| "Ready" signal | readiness probe: model loaded and `ollama show <model>` |
+| AI service image | `dusttrack-ai` from ECR |
 
 No Windows-hosted Ollama, no `host.docker.internal`, no model weights or Ollama binaries in any DustTrack image.
 
@@ -134,8 +134,8 @@ passed. A warm-up inference with a tiny image was tried and dropped: it cost 66 
 ## 5. Persistent model storage
 
 * Ollama stores models in `/root/.ollama/models` (blobs + manifests). That directory is the Docker volume `ollama-models` locally and the PVC `ollama-models` on EKS.
-* The model is downloaded once. Container restarts, `docker compose down`/`up`, pod restarts and rescheduling (same AZ) reuse it.
-* Deleting the volume (`docker compose down -v`) or the PVC forces one new download on the next start.
+* The model is downloaded once. Container restarts, pod restarts and rescheduling (same AZ) reuse it.
+* Deleting the PVC forces one new download on the next start.
 
 ## 6. Inference request lifecycle
 

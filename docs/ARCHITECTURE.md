@@ -153,23 +153,17 @@ for Kubernetes, and the manifests are portable.
 ## B1. Context
 
 ```
-                 ┌──────────────────────────── Docker Compose project "dusttrack" ────────────────────────────┐
-                 │                                                                                              │
- Browser ─:8080─►│ frontend ──"edge"──► backend ──"ai" (internal)──► ai-service ──"inference" (internal)──► ollama │
- (inspector,     │ nginx-unprivileged   FastAPI :8000                FastAPI :8001                    :11434      │
-  supervisor)    │ /      → React       │ rw                         │ ro                             │          │
-                 │ /api/* → backend     ▼                            ▼                                ▼          │
-                 │             volume dusttrack-db         volume dusttrack-uploads        volume ollama-models    │
-                 │             (SQLite)                    (photos, shared)                (qwen2.5vl:3b-q4_K_M)   │
-                 └──────────────────────────────────────────────────────────────────────────────┬────────────────┘
-                                                              "ollama-egress": model download only ▼  registry.ollama.ai
+ Browser ─HTTPS─► WAF ─► ALB ─► frontend ──► backend ──► ai-service ──► ollama-inference
+ (inspector,                    Nginx :8080   FastAPI     FastAPI       Ollama :11434
+  supervisor)                   / → React     :8000       :8001         │
+                                /api → backend │ rw        │ ro          ▼
+                                               ▼           ▼            PVC ollama-models (EBS)
+                                      PVC SQLite (EBS)   EFS photos (shared)
 ```
 
-* **Only the frontend publishes a port** to the network. Ollama is additionally bound to host loopback (`127.0.0.1:11435`) for debugging only. The backend and AI service can be reached only on Docker networks.
-* `ai` and `inference` are `internal: true` networks. Only `ollama` joins `inference` and `ollama-egress` (the latter is needed to pull the model the first time). The frontend and backend cannot resolve `ollama`.
-* The frontend is attached only to `edge`, so it **cannot resolve or reach `ai-service`**. This was verified: `wget ai-service:8001` from the frontend container fails with "bad address".
-* The AI service mounts the photo volume **read-only**.
-* On EKS the same topology becomes four Deployments with ClusterIP Services and NetworkPolicies; Ollama is the Service `ollama-inference`. See [EKS_DEPLOYMENT.md](EKS_DEPLOYMENT.md) and [AI_INFERENCE_ARCHITECTURE.md](AI_INFERENCE_ARCHITECTURE.md).
+* Four Deployments with ClusterIP Services in namespace `dusttrack`; only the Ingress (ALB) is public.
+* Default-deny NetworkPolicies allow only frontend → backend → ai-service → ollama; Ollama alone may reach the internet (model download, HTTPS only).
+* The AI service mounts the photo volume (EFS) **read-only**. See [EKS_DEPLOYMENT.md](EKS_DEPLOYMENT.md).
 
 ## B2. Services
 
@@ -278,18 +272,20 @@ Worked examples (age 0, unit-tested): HIGH + ARTERIAL = **85 HIGH** · MEDIUM + 
 | AI runtime | Self-hosted: no third-party AI key and no cloud credentials. Photos never leave the Docker host (or the cluster). Model weights live only in the `ollama-models` volume/PVC, never in an image |
 | Secrets and logging | No credentials in images or code. Logs contain method, path (no query), status and IDs; never tokens, passwords or image bytes. Verified with a grep over the container logs |
 
-## B7. Local vs AWS
+## B7. How the app runs on AWS
 
-| Concern | Local (Docker Compose) | AWS (EKS, `infra/eks` + `charts/dusttrack/`) |
-| --- | --- | --- |
-| Containers | 4 services on Compose networks | Deployments + Services in namespace `dusttrack`; AI service and Ollama ClusterIP only; NetworkPolicies |
-| Entry point | Nginx on `localhost:8080` | HTTPS ALB Ingress with AWS WAF in front of the Nginx frontend |
-| Sign-in | Local adapter (PBKDF2, HS256) | Amazon Cognito (`AUTH_MODE=cognito`, ID tokens verified via JWKS) |
-| Config and secrets | `.env` | ConfigMap + Secret synced from AWS Secrets Manager (External Secrets, IRSA) |
-| Photos | Docker volume | EFS (RWX, KMS) |
-| Database | SQLite in a volume | SQLite on an EBS gp3 PVC (single writer) |
-| Model | `ollama-models` volume | `ollama-models` PVC (EBS gp3) + init container running the same script |
-| Scaling | n/a | HPA on frontend and ai-service; PDBs; replicas spread across nodes |
-| Observability | `docker compose logs` | CloudWatch Container Insights, dashboard, alarms → SNS e-mail; CloudTrail |
+| Concern | AWS (EKS, `infra/eks` + `charts/dusttrack/`) |
+| --- | --- |
+| Containers | Deployments + Services in namespace `dusttrack`; AI service and Ollama ClusterIP only; NetworkPolicies |
+| Entry point | HTTPS ALB Ingress with AWS WAF in front of the Nginx frontend |
+| Sign-in | Amazon Cognito (ID tokens verified via JWKS) |
+| Config and secrets | ConfigMap + Secret synced from AWS Secrets Manager (External Secrets, IRSA) |
+| Photos | EFS (RWX, KMS) |
+| Database | SQLite on an EBS gp3 PVC (single writer) |
+| Model | `ollama-models` PVC (EBS gp3) + init container |
+| Scaling | HPA on frontend and ai-service; PDBs; replicas spread across nodes |
+| Observability | CloudWatch Container Insights, dashboard, alarms → SNS e-mail; CloudTrail |
+
+The local Docker Compose version of the app lives on branch `local-setup`.
 
 Next steps for production (not built): DynamoDB or RDS instead of SQLite (the repository layer already abstracts storage), S3 + presigned URLs instead of the upload endpoint (the `ImageStorage` interface is ready), and GPU nodes for inference.

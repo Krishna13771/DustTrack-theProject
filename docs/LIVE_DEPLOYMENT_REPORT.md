@@ -59,7 +59,7 @@ All four Services are ClusterIP; only the frontend is reachable from the interne
 
 AI latency from the logs (CloudWatch Logs Insights): 2 assessments, average 185 s. This is CPU inference on Free Tier instance types (no GPU).
 
-## 3. Reliability demonstrations (recorded with `scripts/eks/evidence.sh`)
+## 3. Reliability demonstrations (recorded with `scripts/eks/evidence.sh`, removed 2026-12-13)
 
 A probe requested `https://<ALB>/healthz` every 0.5 s during each change.
 
@@ -148,12 +148,11 @@ Estimate (not a bill): **≈ USD 0.48/hour ≈ USD 11.5/day** while running ([CO
 cp infra/eks/terraform.tfvars.example infra/eks/terraform.tfvars   # region, alarm e-mail, optional demo passwords
 scripts/eks/up.sh                                  # terraform init/plan/apply + kubeconfig            (~15 min)
 # up.sh also installs Argo CD, which deploys the tag in charts/dusttrack/values-dev.yaml (GitOps, since 2026-12-12)
-IMAGE_TAG=$(sed -nE 's/^  tag: //p' charts/dusttrack/values-dev.yaml) scripts/eks/push-images.sh   # (~5 min)
+# then run the CI/CD pipeline once (Actions → Run workflow) to build, push and release the images   (~10 min)
 kubectl -n argocd get application dusttrack        # wait for Synced / Healthy (Ollama model download ~10 min)
 DUSTTRACK_INSPECTOR_PASSWORD=... DUSTTRACK_SUPERVISOR_PASSWORD=... \
   python tests/e2e/eks_cognito_e2e.py https://<alb-hostname> <photo.jpg>   # script removed 2026-12-13; result kept as evidence
-ROLLOUT_TO_TAG=<second tag in ECR> scripts/eks/evidence.sh all
-scripts/eks/ese-demo.sh                            # read-only snapshot for the examiner
+scripts/eks/hpa-test.sh                            # HPA test (the other evidence scripts were removed 2026-12-13)
 scripts/eks/down.sh                                # destroy everything + leftover check
 ```
 

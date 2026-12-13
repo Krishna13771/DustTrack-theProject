@@ -58,21 +58,21 @@ Confirm the SNS e-mail subscription that arrives at `alarm_email`.
 **Argo CD deploys the application** (GitOps, [GITOPS_ARGOCD.md](GITOPS_ARGOCD.md)). `up.sh` installs Argo CD and the Application
 `dusttrack`, which follows `charts/dusttrack` on branch `dusttrack-eks-deployment` with `values-dev.yaml`; Terraform passes the
 certificate ARN, WAF ARN and cluster name as Helm parameters. Argo CD deploys whatever `image.tag` that file names, so after a
-rebuild (empty ECR) push that tag once, or just push a commit and let the pipeline build and release (§5):
+rebuild (empty ECR) run the pipeline once (GitHub → Actions → CI/CD → Run workflow, or push a commit): it builds, pushes and
+releases a new tag (§5).
 
 ```bash
-IMAGE_TAG=$(sed -nE 's/^  tag: //p' charts/dusttrack/values-dev.yaml) scripts/eks/push-images.sh
 kubectl -n argocd get application dusttrack          # SYNC STATUS Synced, HEALTH Healthy
 kubectl -n dusttrack get ingress dusttrack            # ALB address
 ```
 
 Ollama downloads the model on first start (several minutes). The certificate is self-signed (no domain), so accept the browser
-warning. `scripts/eks/deploy.sh` (render + `kubectl apply`) remains as a fallback for a cluster without Argo CD
-(`enable_gitops = false`); it refuses to run while the Argo CD Application exists.
+warning. Images are built and pushed only by the pipeline and deployed only by Argo CD (the manual
+`push-images.sh` and `deploy.sh` scripts were removed on 2026-12-13).
 
 ### Sign-in (Amazon Cognito)
 
-On EKS the backend runs with `AUTH_MODE=cognito`. Terraform (`modules/cognito`) creates the user pool `dusttrack-dev` (no self sign-up, 14-character password policy, optional TOTP MFA), a public app client for the backend, the groups `inspector` and `supervisor`, and the users `inspector1` and `supervisor1` with generated permanent passwords.
+The backend signs users in with Amazon Cognito. Terraform (`modules/cognito`) creates the user pool `dusttrack-dev` (no self sign-up, 14-character password policy, optional TOTP MFA), a public app client for the backend, the groups `inspector` and `supervisor`, and the users `inspector1` and `supervisor1` with generated permanent passwords.
 
 1. The login form posts to `POST /api/auth/login`; the backend calls Cognito `InitiateAuth` (`USER_PASSWORD_AUTH`).
 2. Cognito returns a signed ID token (RS256, 8 h), which the backend hands to the browser.
@@ -105,7 +105,7 @@ What the pipeline may do in the cluster: its IAM role is mapped by an EKS access
 
 ## 5. Ollama initialisation on EKS
 
-The Ollama pod has an **initContainer `model-init`** (same official image, same PVC) that runs `ensure-model.sh init`, the exact script Docker Compose uses:
+The Ollama pod has an **initContainer `model-init`** (same official image, same PVC) that runs `ensure-model.sh init`:
 
 1. start Ollama on `127.0.0.1` inside the init container;
 2. wait for the API;
@@ -146,13 +146,12 @@ The StorageClasses are created by Terraform (`infra/eks/modules/platform`) with 
 ## 8. Demonstrations (UC07)
 
 ```bash
-scripts/eks/demo.sh status
-scripts/eks/demo.sh rollout frontend sha-abc1234     # rolling update with kubectl set image
-scripts/eks/demo.sh rollback frontend                # kubectl rollout undo
-scripts/eks/demo.sh hpa-load 4 ; scripts/eks/demo.sh hpa-stop
-scripts/eks/demo.sh self-heal backend                # delete a pod -> replaced
-scripts/eks/demo.sh crash ai-service                 # kill PID 1 -> restart -> CloudWatch alarm
-scripts/eks/demo.sh secrets                          # synced key names (no values)
+kubectl -n dusttrack get deploy,pods,hpa,svc,ingress                      # status
+kubectl -n dusttrack set image deploy/frontend frontend=<ecr>/dusttrack-frontend:sha-abc1234   # rolling update
+kubectl -n dusttrack rollout history deploy/frontend ; kubectl -n dusttrack rollout undo deploy/frontend   # rollback
+scripts/eks/hpa-test.sh                                                   # HPA scale-out -> scale-in, PASS/FAIL
+kubectl -n dusttrack delete pod <backend-pod>                             # self-healing: the ReplicaSet replaces it
+kubectl -n dusttrack get externalsecret                                   # secret synced from Secrets Manager
 ```
 
 Checks after a deploy:
@@ -175,7 +174,7 @@ kubectl -n dusttrack exec deploy/backend -- python -c \
 * **AI service and frontend** are stateless and have HPAs (`charts/dusttrack/templates/hpa.yaml`); the AI HPA adds availability, not inference capacity.
 * **Backend** stays at 1 replica while it uses SQLite (RWO EBS, `Recreate`). Moving to DynamoDB/RDS and S3 removes this limit.
 * **Timeouts**: keep `AI_SERVICE_TIMEOUT_SECONDS (300) > OLLAMA_TOTAL_DEADLINE_SECONDS (280) > OLLAMA_TIMEOUT_SECONDS (240)` when tuning, and the UI's wait (`POLL_LIMIT_MS`, 6 min, in `services/frontend/src/components/InspectorDashboard.jsx`) above all of them.
-* **Upgrades**: bump `ollama.image` in `charts/dusttrack/values.yaml` and `docker-compose.yml` together (the validator checks they match). `Recreate` strategy means a short inference outage during an Ollama rollout; inspections submitted meanwhile become `FAILED` and can be retried.
+* **Upgrades**: bump `ollama.image` in `charts/dusttrack/values.yaml`. `Recreate` strategy means a short inference outage during an Ollama rollout; inspections submitted meanwhile become `FAILED` and can be retried.
 * **Observability**: all services log JSON to stdout (provider, model, category, durations; never images or secrets). Container Insights (Terraform add-on) ships logs and metrics to CloudWatch; dashboard and alarms in `infra/eks/modules/monitoring`.
 
 ## 10. Tear down (same day)

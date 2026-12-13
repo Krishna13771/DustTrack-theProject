@@ -20,7 +20,7 @@ reading the plan. The only Terraform command CI can run against AWS is `destroy`
 | # | Required step | Where | Blocks deployment if it fails? |
 | --- | --- | --- | --- |
 | 1 | Checkout | every job, `persist-credentials: false` | - |
-| 2 | Application validation | `validate` job → `scripts/validate.sh`: frontend production build, Docker Compose config (unit and integration tests were removed on 2026-12-13 to keep the project simple) | yes |
+| 2 | Application validation | `validate` job → `scripts/validate.sh`: frontend production build (unit and integration tests were removed on 2026-12-13 to keep the project simple) | yes |
 | 3 | - | (removed with the tests) | - |
 | 4 | Terraform format and validation | `terraform` job: `fmt -check` on `infra/`, `validate` on `infra/eks` and `infra/bootstrap` (no AWS access) | yes (`build` needs it) |
 | 5 | Kubernetes manifest validation | `validate` job: `helm lint --strict` + `helm template` of the chart, kubeconform (strict Kubernetes schema) | yes |

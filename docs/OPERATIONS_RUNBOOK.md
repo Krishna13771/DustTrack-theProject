@@ -24,7 +24,7 @@ kubectl -n dusttrack get events --sort-by=.lastTimestamp | tail -20
 1. `kubectl -n dusttrack get pods` (look for `CrashLoopBackOff`, `RESTARTS`).
 2. `kubectl -n dusttrack logs <pod> --previous` and `kubectl -n dusttrack describe pod <pod>` (exit code, OOMKilled, probe failures).
 3. OOMKilled → raise the memory limit in the Deployment. Probe failure → check the dependency the probe calls.
-4. A single restart after a deliberate test (`evidence.sh crash`) is expected; the alarm clears when the count stops rising.
+4. A single restart after a deliberate test (deleting or killing a container) is expected; the alarm clears when the count stops rising.
 
 ## 3. Failed deployment
 
@@ -41,12 +41,12 @@ kubectl -n argocd get application dusttrack                          # OutOfSync
 To make the rollback permanent, revert the release commit in Git (or run the Rollback workflow); otherwise the next Argo CD sync
 returns to the version in Git.
 
-With `maxUnavailable: 0` the old pods keep serving while the new ones fail, so users are not affected (recorded:
-`evidence.sh failed-rollout`). ImagePullBackOff usually means the tag is not in ECR: `aws ecr describe-images --repository-name dusttrack-<svc>`.
+With `maxUnavailable: 0` the old pods keep serving while the new ones fail, so users are not affected (recorded in
+`docs/evidence/10-rollback/`). ImagePullBackOff usually means the tag is not in ECR: `aws ecr describe-images --repository-name dusttrack-<svc>`.
 
 ## 4. ALB unhealthy targets / 5xx
 
-1. `scripts/eks/evidence.sh targets` (target health per pod IP) or EC2 → Target groups.
+1. EC2 → Target groups (target health per pod IP), or `aws elbv2 describe-target-health`.
 2. Unhealthy targets → the pod fails `/healthz`: `kubectl -n dusttrack describe pod <frontend-pod>`.
 3. No targets → the Service selector or the readiness gate: `kubectl -n dusttrack get endpoints frontend`;
    `kubectl -n kube-system logs deploy/aws-load-balancer-controller | tail -50`.

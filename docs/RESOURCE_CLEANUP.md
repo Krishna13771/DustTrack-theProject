@@ -46,7 +46,7 @@ resource in group A.
 
 Preserve evidence first, then destroy. About 25 minutes.
 
-- [ ] Export what you want to keep: screenshots, `scripts/eks/ese-demo.sh` snapshot, GitHub Actions run summaries and SBOM artifacts
+- [ ] Export what you want to keep: screenshots, `kubectl get` output, GitHub Actions run summaries and SBOM artifacts
       (kept 90 days), the CloudWatch dashboard as an image.
 - [ ] Optional: `aws logs create-export-task` for the application log group if you want the logs (they expire after 7 days anyway).
 - [ ] In GitHub set the repository variable `EKS_DEPLOY_ENABLED=false` (stops the pipeline from trying to deploy to a deleted cluster).

@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=None, extra="ignore")
 
     service_name: str = "dusttrack-backend"
-    app_env: str = "local"
+    app_env: str = "eks"
     log_level: str = "INFO"
 
     # Persistence adapters. Only the local adapters exist in Phase 1;
@@ -40,14 +40,9 @@ class Settings(BaseSettings):
     # marked FAILED (retryable) so they are never silently lost.
     stale_processing_minutes: int = Field(default=5, gt=0)
 
-    # Authentication. "local" is a development adapter, NOT production-secure
-    # (Docker Compose). "cognito" uses an Amazon Cognito user pool (EKS).
-    auth_mode: Literal["local", "cognito"] = "local"
-    auth_secret: str | None = None
-    token_ttl_minutes: int = Field(default=480, gt=0)
-    demo_inspector_password: str | None = None
-    demo_supervisor_password: str | None = None
-    # AUTH_MODE=cognito only. Region defaults to the prefix of the pool id.
+    # Authentication: Amazon Cognito user pool (infra/eks/modules/cognito).
+    # Region defaults to the prefix of the pool id.
+    auth_mode: Literal["cognito"] = "cognito"
     cognito_user_pool_id: str | None = None
     cognito_client_id: str | None = None
     cognito_region: str | None = None

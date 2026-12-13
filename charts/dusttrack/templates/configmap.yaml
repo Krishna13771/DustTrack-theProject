@@ -1,5 +1,5 @@
 # Non-sensitive configuration shared by the DustTrack Deployments.
-# Secrets (AUTH_SECRET, INTERNAL_API_TOKEN, Cognito ids, demo passwords) live in the
+# Secrets (INTERNAL_API_TOKEN, Cognito ids) live in the
 # "dusttrack-secrets" Secret, synced from AWS Secrets Manager (external-secrets.yaml).
 apiVersion: v1
 kind: ConfigMap
@@ -11,7 +11,7 @@ metadata:
 data:
   LOG_LEVEL: "INFO"
 
-  # ---- AI inference (same values as Docker Compose except the URL) ----
+  # ---- AI inference ----
   AI_PROVIDER: "ollama"
   OLLAMA_BASE_URL: "http://ollama-inference:11434"   # ClusterIP Service below
   OLLAMA_MODEL: "qwen2.5vl:3b-q4_K_M"                 # verified Qwen2.5-VL-3B-Instruct, Q4_K_M

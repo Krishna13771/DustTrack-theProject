@@ -51,8 +51,8 @@ export default function Login({ onLogin }) {
           {busy ? "Signing in…" : "Sign in"}
         </button>
         <p className="muted small dev-note">
-          Demo accounts <code>inspector1</code> and <code>supervisor1</code>. On AWS they are Amazon Cognito users
-          (passwords in AWS Secrets Manager); locally they come from environment variables (see LOCAL_SETUP.md).
+          Demo accounts <code>inspector1</code> and <code>supervisor1</code> are Amazon Cognito users
+          (passwords in AWS Secrets Manager).
         </p>
       </form>
     </div>

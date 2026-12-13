@@ -1,6 +1,6 @@
-"""Amazon Cognito authentication adapter (AUTH_MODE=cognito, used on EKS).
+"""Amazon Cognito authentication (the only sign-in method).
 
-Same interface as ``LocalAuthService``:
+Interface used by the routes:
 
 * ``authenticate`` signs the user in against the Cognito user pool
   (``InitiateAuth`` with ``USER_PASSWORD_AUTH`` on a public app client, so no
@@ -29,7 +29,7 @@ from ..repositories.base import UserRepository
 
 logger = logging.getLogger(__name__)
 
-# Stored instead of a password hash: verify_password() never accepts it.
+# Stored in the users table instead of a password hash (Cognito holds the passwords).
 NO_LOCAL_PASSWORD = "!cognito"
 
 # Cognito error types that mean "wrong username or password" (or a disabled user).
@@ -41,7 +41,7 @@ class CognitoAuthService:
     def __init__(self, settings: Settings, users: UserRepository, *,
                  http: httpx.Client | None = None, jwks_client: jwt.PyJWKClient | None = None):
         if not (settings.cognito_user_pool_id and settings.cognito_client_id):
-            raise ValueError("AUTH_MODE=cognito needs COGNITO_USER_POOL_ID and COGNITO_CLIENT_ID")
+            raise ValueError("Cognito sign-in needs COGNITO_USER_POOL_ID and COGNITO_CLIENT_ID")
         self.users = users
         self.client_id = settings.cognito_client_id
         pool_id = settings.cognito_user_pool_id
