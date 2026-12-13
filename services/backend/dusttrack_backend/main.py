@@ -49,6 +49,7 @@ def create_app(settings: Settings | None = None, **container_overrides) -> FastA
                     settings.ai_service_url)
         yield
         sweeper.cancel()
+        container.db.close()
         logger.info("Backend shutting down")
 
     app = FastAPI(

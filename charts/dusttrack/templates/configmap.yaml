@@ -25,7 +25,6 @@ data:
 
   # ---- backend ----
   APP_ENV: "eks"
-  DATABASE_PATH: "/data/db/dusttrack.db"
   UPLOAD_DIR: "/data/uploads"
   AI_SERVICE_URL: "http://ai-service:8001"
   AI_SERVICE_TIMEOUT_SECONDS: "300"   # > OLLAMA_TOTAL_DEADLINE_SECONDS

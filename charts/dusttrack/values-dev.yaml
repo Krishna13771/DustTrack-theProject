@@ -15,3 +15,5 @@ image:
   backendTag: ""
   aiTag: ""
 changeCause: "CI push a589a87 by parth1234560"
+database:
+  migrateFromSqlite: true   # one-off SQLite -> RDS import (2026-12-14); set to false after it has run

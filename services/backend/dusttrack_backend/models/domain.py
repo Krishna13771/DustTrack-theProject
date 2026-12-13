@@ -1,6 +1,6 @@
 """Storage-agnostic domain records.
 
-Repositories (SQLite today, DynamoDB in Phase 2) read and write these
+Repositories (Amazon RDS for PostgreSQL) read and write these
 dataclasses; routes convert them to Pydantic response schemas.
 """
 

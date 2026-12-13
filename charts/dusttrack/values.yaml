@@ -38,3 +38,14 @@ autoscaling:
   targetCPUUtilization: 60
   frontend: { minReplicas: 2, maxReplicas: 6 }
   aiService: { minReplicas: 2, maxReplicas: 4 }
+  backend: { minReplicas: 2, maxReplicas: 4 }
+
+# Application database: Amazon RDS for PostgreSQL (infra/eks/modules/database). Host, port, user and
+# password come from the app secret (Secrets Manager). The RDS-managed master secret is read only by
+# the db-setup Job, and only to create the app role the first time.
+database:
+  masterSecretArn: ""        # set by Terraform (Argo CD Helm parameter); empty = no master secret synced
+  vpcCidr: 10.40.0.0/16      # RDS lives in the VPC's private subnets: egress on 5432 is allowed to this range only
+  # One-off import of the old SQLite database (PVC dusttrack-db) into RDS by the db-setup Job.
+  # Turn off again after the import: the Job then no longer mounts the old volume.
+  migrateFromSqlite: false

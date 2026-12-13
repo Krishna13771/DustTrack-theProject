@@ -14,6 +14,8 @@ kind: NetworkPolicy
 metadata:
   name: default-deny-ingress
   namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"   # before the db-setup Job (wave -1) and the app (wave 0)
   labels:
     {{- include "dusttrack.labels" . | nindent 4 }}
 spec:
@@ -26,6 +28,8 @@ kind: NetworkPolicy
 metadata:
   name: frontend-from-anywhere
   namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"   # before the db-setup Job (wave -1) and the app (wave 0)
   labels:
     {{- include "dusttrack.labels" . | nindent 4 }}
 spec:
@@ -41,6 +45,8 @@ kind: NetworkPolicy
 metadata:
   name: backend-from-frontend
   namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"   # before the db-setup Job (wave -1) and the app (wave 0)
   labels:
     {{- include "dusttrack.labels" . | nindent 4 }}
 spec:
@@ -59,6 +65,8 @@ kind: NetworkPolicy
 metadata:
   name: ai-from-backend
   namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"   # before the db-setup Job (wave -1) and the app (wave 0)
   labels:
     {{- include "dusttrack.labels" . | nindent 4 }}
 spec:
@@ -78,6 +86,8 @@ kind: NetworkPolicy
 metadata:
   name: ollama-from-ai-only
   namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"   # before the db-setup Job (wave -1) and the app (wave 0)
   labels:
     {{- include "dusttrack.labels" . | nindent 4 }}
 spec:
@@ -97,6 +107,8 @@ kind: NetworkPolicy
 metadata:
   name: default-deny-egress
   namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"   # before the db-setup Job (wave -1) and the app (wave 0)
   labels:
     {{- include "dusttrack.labels" . | nindent 4 }}
 spec:
@@ -108,6 +120,8 @@ kind: NetworkPolicy
 metadata:
   name: allow-dns-egress
   namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"   # before the db-setup Job (wave -1) and the app (wave 0)
   labels:
     {{- include "dusttrack.labels" . | nindent 4 }}
 spec:
@@ -128,6 +142,8 @@ kind: NetworkPolicy
 metadata:
   name: frontend-egress-to-backend
   namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"   # before the db-setup Job (wave -1) and the app (wave 0)
   labels:
     {{- include "dusttrack.labels" . | nindent 4 }}
 spec:
@@ -146,6 +162,8 @@ kind: NetworkPolicy
 metadata:
   name: backend-egress-to-ai
   namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"   # before the db-setup Job (wave -1) and the app (wave 0)
   labels:
     {{- include "dusttrack.labels" . | nindent 4 }}
 spec:
@@ -164,6 +182,8 @@ kind: NetworkPolicy
 metadata:
   name: ai-egress-to-ollama
   namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"   # before the db-setup Job (wave -1) and the app (wave 0)
   labels:
     {{- include "dusttrack.labels" . | nindent 4 }}
 spec:
@@ -184,6 +204,8 @@ kind: NetworkPolicy
 metadata:
   name: ollama-egress-https-internet
   namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"   # before the db-setup Job (wave -1) and the app (wave 0)
   labels:
     {{- include "dusttrack.labels" . | nindent 4 }}
 spec:
@@ -205,6 +227,8 @@ kind: NetworkPolicy
 metadata:
   name: backend-egress-https-cognito
   namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"   # before the db-setup Job (wave -1) and the app (wave 0)
   labels:
     {{- include "dusttrack.labels" . | nindent 4 }}
 spec:
@@ -218,3 +242,26 @@ spec:
             except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16]
       ports:
         - { protocol: TCP, port: 443 }
+---
+# Backend and the db-setup Job -> Amazon RDS for PostgreSQL (private subnets of the VPC, port 5432 only).
+# The RDS security group additionally accepts 5432 from the EKS nodes only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: db-clients-egress-to-rds
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"   # before the db-setup Job (wave -1) and the app (wave 0)
+  labels:
+    {{- include "dusttrack.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app.kubernetes.io/name, operator: In, values: [backend, db-setup] }
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: {{ .Values.database.vpcCidr }}
+      ports:
+        - { protocol: TCP, port: 5432 }

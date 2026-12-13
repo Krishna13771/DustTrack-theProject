@@ -2,12 +2,13 @@
 
 from dataclasses import dataclass
 
-from ..repositories.sqlite import (
+from ..repositories.postgres import (
     Database,
-    SqliteInspectionRepository,
-    SqliteSegmentRepository,
-    SqliteUploadRepository,
-    SqliteUserRepository,
+    PostgresInspectionRepository,
+    PostgresSegmentRepository,
+    PostgresUploadRepository,
+    PostgresUserRepository,
+    conninfo,
 )
 from ..services.ai_client import AIClient
 from ..services.cognito_auth import CognitoAuthService
@@ -20,10 +21,10 @@ from .config import Settings
 class Container:
     settings: Settings
     db: Database
-    users: SqliteUserRepository
-    segments: SqliteSegmentRepository
-    uploads: SqliteUploadRepository
-    inspections: SqliteInspectionRepository
+    users: PostgresUserRepository
+    segments: PostgresSegmentRepository
+    uploads: PostgresUploadRepository
+    inspections: PostgresInspectionRepository
     storage: ImageStorage
     ai_client: AIClient
     auth: CognitoAuthService
@@ -33,11 +34,13 @@ class Container:
 def build_container(settings: Settings, *, ai_client: AIClient | None = None,
                     storage: ImageStorage | None = None,
                     auth: CognitoAuthService | None = None) -> Container:
-    db = Database(settings.database_path)
-    users = SqliteUserRepository(db)
-    segments = SqliteSegmentRepository(db)
-    uploads = SqliteUploadRepository(db)
-    inspections = SqliteInspectionRepository(db)
+    db = Database(conninfo(settings.db_host, settings.db_port, settings.db_name, settings.db_user,
+                           settings.db_password.get_secret_value(), settings.db_sslrootcert or None),
+                  max_size=settings.db_pool_max)
+    users = PostgresUserRepository(db)
+    segments = PostgresSegmentRepository(db)
+    uploads = PostgresUploadRepository(db)
+    inspections = PostgresInspectionRepository(db)
     storage = storage or LocalImageStorage(settings.upload_dir)
     ai_client = ai_client or AIClient(settings.ai_service_url, settings.ai_service_timeout_seconds,
                                       settings.internal_api_token)

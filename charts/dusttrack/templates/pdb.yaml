@@ -1,8 +1,8 @@
 # Availability rules for voluntary disruptions.
 #
 # PodDisruptionBudgets: node drains and upgrades keep at least one frontend and
-#   one ai-service pod serving. backend and Ollama are single-replica by design
-#   (SQLite, RWO model volume), so no PDB: a PDB would block every drain.
+#   one ai-service pod and one backend pod serving. Ollama is single-replica by design
+#   (RWO model volume), so no PDB: a PDB would block every drain.
 #
 # The namespace's ResourceQuota and LimitRange are NOT here: they are platform
 # guardrails owned by Terraform (infra/eks/modules/platform), because the CI/CD
@@ -30,3 +30,15 @@ spec:
   minAvailable: 1
   selector:
     matchLabels: { app.kubernetes.io/name: ai-service }
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: backend
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "dusttrack.labels" . | nindent 4 }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: backend }

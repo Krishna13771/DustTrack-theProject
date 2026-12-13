@@ -11,6 +11,8 @@ RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 COPY requirements.txt .
 RUN pip install --no-deps -r requirements.txt && pip check
+# Amazon RDS CA bundle: the backend verifies the database certificate and host name (sslmode=verify-full).
+ADD --chmod=0644 https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem /opt/rds-ca-bundle.pem
 
 # ---- runtime: slim, non-root ----
 FROM ${PYTHON_IMAGE} AS runtime
@@ -22,15 +24,16 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends \
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:$PATH" \
-    DATABASE_PATH=/data/db/dusttrack.db \
-    UPLOAD_DIR=/data/uploads
+    UPLOAD_DIR=/data/uploads \
+    DB_SSLROOTCERT=/app/rds-ca-bundle.pem
 RUN groupadd --system --gid 10001 app \
  && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app \
- && mkdir -p /data/db /data/uploads \
+ && mkdir -p /data/uploads \
  && chown -R app:app /data
 COPY --from=builder /opt/venv /opt/venv
 RUN /opt/venv/bin/python -m pip uninstall -y pip setuptools wheel
 WORKDIR /app
+COPY --from=builder /opt/rds-ca-bundle.pem /app/rds-ca-bundle.pem
 COPY --chown=root:root dusttrack_backend ./dusttrack_backend
 USER 10001:10001
 EXPOSE 8000

@@ -1,5 +1,6 @@
 # Backend data.
-# - dusttrack-db: SQLite file. ReadWriteOnce (EBS gp3) -> exactly ONE backend pod.
+# - dusttrack-db: the OLD SQLite file (the database is Amazon RDS since 2026-12-14). Kept, never
+#   deleted by Argo CD, as the source of the one-off import (database.migrateFromSqlite) and a backup.
 # - dusttrack-uploads: inspection photos. Written by the backend, READ by the AI
 #   pods (images are passed by reference), so it must be ReadWriteMany: Amazon EFS
 #   (EFS CSI driver, "efs-sc" StorageClass; created by Terraform: infra/eks/modules/platform).

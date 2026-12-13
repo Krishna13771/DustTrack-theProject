@@ -1,8 +1,7 @@
 # Horizontal Pod Autoscalers (metrics from the EKS metrics-server add-on).
 #
-# Scaled: frontend and ai-service (stateless).
+# Scaled: frontend, ai-service and backend (stateless; the backend's data is in Amazon RDS).
 # Not scaled, by design:
-#   backend  - SQLite on a ReadWriteOnce volume allows one writer (single replica).
 #   ollama   - one model volume (RWO) per pod; scale by adding Ollama Deployments/GPU nodes.
 # The AI service's real throughput is bounded by Ollama, so its HPA mainly adds
 # availability and request concurrency.
@@ -39,6 +38,25 @@ spec:
   scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: ai-service }
   minReplicas: {{ .Values.autoscaling.aiService.minReplicas }}
   maxReplicas: {{ .Values.autoscaling.aiService.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource: { name: cpu, target: { type: Utilization, averageUtilization: {{ .Values.autoscaling.targetCPUUtilization }} } }
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 120
+      policies: [{ type: Pods, value: 1, periodSeconds: 60 }]
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: backend
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "dusttrack.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: backend }
+  minReplicas: {{ .Values.autoscaling.backend.minReplicas }}
+  maxReplicas: {{ .Values.autoscaling.backend.maxReplicas }}
   metrics:
     - type: Resource
       resource: { name: cpu, target: { type: Utilization, averageUtilization: {{ .Values.autoscaling.targetCPUUtilization }} } }

@@ -7,7 +7,7 @@ Every setting can be overridden with an environment variable of the same name
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,11 +18,18 @@ class Settings(BaseSettings):
     app_env: str = "eks"
     log_level: str = "INFO"
 
-    # Persistence adapters. Only the local adapters exist in Phase 1;
-    # Phase 2 adds "dynamodb" and "s3".
-    repository_backend: Literal["sqlite"] = "sqlite"
+    # Persistence: Amazon RDS for PostgreSQL (infra/eks/modules/database); photos on a shared
+    # file system (Amazon EFS).
+    repository_backend: Literal["postgres"] = "postgres"
     storage_backend: Literal["local"] = "local"
-    database_path: str = "/data/db/dusttrack.db"
+    db_host: str = "localhost"
+    db_port: int = 5432
+    db_name: str = "dusttrack"
+    db_user: str = "dusttrack_app"
+    db_password: SecretStr = SecretStr("")
+    # RDS CA bundle (in the image): TLS with certificate and host-name verification. Empty = TLS without verification.
+    db_sslrootcert: str = "/app/rds-ca-bundle.pem"
+    db_pool_max: int = Field(default=5, gt=0)  # per pod; db.t4g.micro allows about 80 connections
     upload_dir: str = "/data/uploads"
     seed_demo_data: bool = True
 

@@ -11,9 +11,11 @@ metadata:
     {{- include "dusttrack.labels" . | nindent 4 }}
 spec:
   revisionHistoryLimit: 5   # old ReplicaSets kept for "kubectl rollout undo"; Git (Argo CD) is the full history
-  replicas: 1          # SQLite on a RWO volume: single writer. Scale out only after moving to DynamoDB/RDS.
+  # No "replicas": the HPA (hpa.yaml, 2-4 pods) owns the count. The database is Amazon RDS, so any
+  # number of backend pods can run; updates roll one pod at a time with no gap.
   strategy:
-    type: Recreate
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
   selector:
     matchLabels:
       app.kubernetes.io/name: backend
@@ -38,6 +40,12 @@ spec:
         runAsGroup: 10001
         fsGroup: 10001
         seccompProfile: { type: RuntimeDefault }
+      # Spread the replicas over nodes (and AZs), so one node failure never takes the API down.
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector: { matchLabels: { app.kubernetes.io/name: backend } }
       containers:
         - name: backend
           image: {{ include "dusttrack.image" (list . "backend") }}
@@ -54,8 +62,12 @@ spec:
               valueFrom: { secretKeyRef: { name: dusttrack-secrets, key: COGNITO_USER_POOL_ID } }
             - name: COGNITO_CLIENT_ID
               valueFrom: { secretKeyRef: { name: dusttrack-secrets, key: COGNITO_CLIENT_ID } }
+            # Amazon RDS for PostgreSQL (TLS, verified against the RDS CA bundle in the image)
+            {{- range $k := list "DB_HOST" "DB_PORT" "DB_NAME" "DB_USER" "DB_PASSWORD" }}
+            - name: {{ $k }}
+              valueFrom: { secretKeyRef: { name: dusttrack-secrets, key: {{ $k }} } }
+            {{- end }}
           volumeMounts:
-            - { name: db, mountPath: /data/db }
             - { name: uploads, mountPath: /data/uploads }
             - { name: tmp, mountPath: /tmp }
           resources:
@@ -79,8 +91,6 @@ spec:
             readOnlyRootFilesystem: true
             capabilities: { drop: ["ALL"] }
       volumes:
-        - name: db
-          persistentVolumeClaim: { claimName: dusttrack-db }
         - name: uploads
           persistentVolumeClaim: { claimName: dusttrack-uploads }
         - name: tmp

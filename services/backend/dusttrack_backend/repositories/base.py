@@ -1,8 +1,8 @@
 """Repository interfaces.
 
-The application layer depends only on these protocols. Phase 1 ships SQLite
-implementations; Phase 2 can add DynamoDB implementations without touching
-routes or services.
+The application layer depends only on these protocols; the implementation is
+PostgreSQL on Amazon RDS (repositories/postgres.py). Another store could be added
+without touching routes or services.
 """
 
 from __future__ import annotations

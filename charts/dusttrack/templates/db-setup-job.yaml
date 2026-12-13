@@ -1,0 +1,84 @@
+# db-setup: runs on every sync as an Argo CD Sync hook in wave -1: after the secrets and network
+# policies (wave -2), before the backend and the rest of the app (wave 0).
+#   - creates the app role and database in RDS the first time (RDS master secret), otherwise only
+#     checks that the app role can log in
+#   - creates/updates the schema
+#   - optional one-off import of the old SQLite database (database.migrateFromSqlite)
+# Idempotent: safe to run on every release. Code: services/backend/dusttrack_backend/dbsetup.py
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: db-setup
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/name: db-setup
+    {{- include "dusttrack.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/sync-wave: "-1"
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation   # the last run's logs stay until the next one
+spec:
+  backoffLimit: 4
+  activeDeadlineSeconds: 900
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: db-setup
+        app.kubernetes.io/component: db-setup
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      {{- if .Values.database.migrateFromSqlite }}
+      # The old SQLite volume is ReadWriteOnce and still attached to the running backend pod:
+      # run on the same node so the Job can mount it too.
+      affinity:
+        podAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector: { matchLabels: { app.kubernetes.io/name: backend } }
+      {{- end }}
+      containers:
+        - name: db-setup
+          image: {{ include "dusttrack.image" (list . "backend") }}
+          imagePullPolicy: Always
+          command: ["python", "-m", "dusttrack_backend.dbsetup"]
+          env:
+            {{- range $k := list "DB_HOST" "DB_PORT" "DB_NAME" "DB_USER" "DB_PASSWORD" }}
+            - name: {{ $k }}
+              valueFrom: { secretKeyRef: { name: dusttrack-secrets, key: {{ $k }}, optional: true } }   # not synced yet -> the Job fails and retries
+            {{- end }}
+            {{- if .Values.database.masterSecretArn }}
+            - name: MASTER_USERNAME
+              valueFrom: { secretKeyRef: { name: dusttrack-db-master, key: MASTER_USERNAME, optional: true } }
+            - name: MASTER_PASSWORD
+              valueFrom: { secretKeyRef: { name: dusttrack-db-master, key: MASTER_PASSWORD, optional: true } }
+            {{- end }}
+            {{- if .Values.database.migrateFromSqlite }}
+            - { name: MIGRATE_SQLITE_PATH, value: /data/db/dusttrack.db }
+            {{- end }}
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 500m, memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            {{- if .Values.database.migrateFromSqlite }}
+            - { name: sqlite, mountPath: /data/db }   # read with mode=ro; SQLite needs a writable directory for its WAL index
+            {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        {{- if .Values.database.migrateFromSqlite }}
+        - name: sqlite
+          persistentVolumeClaim: { claimName: dusttrack-db }
+        {{- end }}
