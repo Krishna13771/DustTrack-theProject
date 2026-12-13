@@ -9,5 +9,5 @@ clusterName: dusttrack-dev
 secrets:
   secretsManagerKey: dusttrack/dev/app
 image:
-  tag: sha-a83fc4f
-changeCause: "CI push a83fc4f by parth1234560"
+  tag: sha-c7faa97
+changeCause: "CI workflow_dispatch c7faa97 by parth1234560"
