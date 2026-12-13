@@ -7,9 +7,11 @@ Two things that every DustTrack environment depends on and that outlive any sing
 | S3 bucket `dusttrack-terraform-state-parth-2026` | holds the Terraform state of every environment (`dusttrack-eks/…` for dev, `dusttrack-eks-prod/…` for prod). A stack cannot create the bucket that stores its own state. |
 | IAM role `dusttrack-terraform-deployer` + policy | the identity that runs Terraform for the platform, replacing an IAM user with AdministratorAccess |
 
-**Status:** written and planned, **not applied** (an apply creates the IAM role and adds a bucket policy and lifecycle rule, so it
-needs the owner's approval). Plan: `5 to import, 5 to add, 0 to change, 0 to destroy`
-([evidence](../../docs/evidence/03-terraform/2026-12-12-environment-plans.txt)).
+**Status:** **applied on 2026-12-13** with the owner's approval: `5 imported, 5 added, 0 changed, 0 destroyed`
+([plan evidence](../../docs/evidence/03-terraform/2026-12-12-environment-plans.txt)). The role exists and has EKS cluster-admin
+through `cluster_admin_principal_arns` (dev platform apply: `2 added, 0 changed, 0 destroyed`). Bootstrap state is local
+(`infra/bootstrap/terraform.tfstate`, git-ignored); keep a copy, it is the only record of what this stack manages. Day-to-day
+platform Terraform still runs as `parth-terraform`; the role is used by the GitHub "Destroy platform" workflow.
 
 ## What the configuration does
 
@@ -75,5 +77,22 @@ The IAM user keeps AdministratorAccess until the role has been proven, so nothin
 6. Only then reduce the user: replace `AdministratorAccess` with a policy that allows `sts:AssumeRole` on the role plus read-only
    access, enable MFA on the user and set `require_mfa = true` here. Keep the root account (MFA enabled) as break-glass access.
 
-The GitHub Actions pipeline never uses this role: it has its own OIDC role (`dusttrack-dev-github-actions`, ECR push +
-`eks:DescribeCluster`, namespace `edit` in Kubernetes).
+The build/release pipeline never uses this role: it has its own OIDC role (`dusttrack-dev-github-actions`, ECR push +
+`eks:DescribeCluster`, `view` in the app namespace).
+
+## GitHub "Destroy platform" button
+
+The role also trusts GitHub OIDC tokens, but **only** from jobs of this repository (pinned by owner id 71459513 and repository id
+1410885009) running in the GitHub environments in `github_infra_environments` (default `infra-destroy`). The workflow
+[destroy.yml](../../.github/workflows/destroy.yml) uses it to run `scripts/eks/down.sh`. Setup:
+
+1. Apply this stack (above); expected plan: *5 to import, 5 to add, 0 to change, 0 to destroy*.
+2. Make the role a cluster admin: `cluster_admin_principal_arns` in `infra/environments/dev/terraform.tfvars` (already set), then
+   `terraform plan` of `infra/eks`: *2 to add* (access entry + policy association). Apply.
+3. GitHub → Settings → Environments → **New environment `infra-destroy`** → *Required reviewers*: yourself; *Deployment branches*:
+   the default branch only.
+4. GitHub → Settings → Secrets and variables → Actions → Variables: **`AWS_TERRAFORM_ROLE_ARN`** =
+   `terraform output -raw terraform_role_arn`.
+
+The OIDC provider is created by the platform stack; its ARN is the same in every rebuild, so the trust keeps working. Set
+`github_infra_environments = []` to remove GitHub's access.

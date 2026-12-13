@@ -107,12 +107,30 @@ resource "aws_iam_role" "terraform" {
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [{
-      Effect    = "Allow"
-      Principal = { AWS = var.terraform_operator_arns }
-      Action    = ["sts:AssumeRole", "sts:TagSession"]
-      Condition = var.require_mfa ? { Bool = { "aws:MultiFactorAuthPresent" = "true" } } : {}
-    }]
+    Statement = concat(
+      [{
+        Effect    = "Allow"
+        Principal = { AWS = var.terraform_operator_arns }
+        Action    = ["sts:AssumeRole", "sts:TagSession"]
+        Condition = var.require_mfa ? { Bool = { "aws:MultiFactorAuthPresent" = "true" } } : {}
+      }],
+      # GitHub Actions "Destroy" workflow: only jobs of this repository (pinned by owner and repository
+      # ids) running in the protected GitHub environments listed here, e.g. "infra-destroy".
+      length(var.github_infra_environments) == 0 ? [] : [{
+        Effect    = "Allow"
+        Principal = { Federated = "arn:aws:iam::${local.account_id}:oidc-provider/token.actions.githubusercontent.com" }
+        Action    = "sts:AssumeRoleWithWebIdentity"
+        Condition = {
+          StringEquals = {
+            "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
+            "token.actions.githubusercontent.com:sub" = [
+              for e in var.github_infra_environments :
+              "repo:${var.github_repository_owner}@${var.github_owner_id}/${var.github_repository_name}@${var.github_repository_id}:environment:${e}"
+            ]
+          }
+        }
+      }]
+    )
   })
 
   tags = { Project = "DustTrack", Purpose = "Terraform execution role", ManagedBy = "Terraform" }

@@ -25,6 +25,10 @@ github_repository_id        = "1410885009"
 github_branches             = ["dusttrack-eks-deployment", "main"]
 github_environments         = ["eks-dev"]
 
+# Terraform execution role (infra/bootstrap): cluster-admin so it can remove the Helm/Kubernetes objects,
+# e.g. when the GitHub "Destroy" workflow runs scripts/eks/down.sh.
+cluster_admin_principal_arns = ["arn:aws:iam::862994312911:role/dusttrack-terraform-deployer"]
+
 waf_rate_limit_per_5min = 2000
 monthly_budget_usd      = 50
 

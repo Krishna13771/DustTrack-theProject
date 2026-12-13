@@ -3,16 +3,17 @@
 GitHub Actions builds and releases; **Argo CD** (inside the cluster) deploys. This is a **GitOps / pull** model: CI never applies
 the application to Kubernetes, it only writes the new image tag to Git. Argo CD details: [GITOPS_ARGOCD.md](GITOPS_ARGOCD.md).
 
-Three workflows:
+Four workflows:
 
 | Workflow | File | Runs on | Does |
 | --- | --- | --- | --- |
 | **CI/CD** | [pipeline.yml](../.github/workflows/pipeline.yml) | every push to `dusttrack-eks-deployment` or `main` (app changes), every pull request to them, manual | test → Terraform checks → security scans → build/scan/push → **release commit** (tag in `charts/dusttrack/values-dev.yaml`) → Argo CD rolls out → CI verifies + smoke test → automatic `git revert` on failure |
 | **Infrastructure** | [infra.yml](../.github/workflows/infra.yml) | changes under `infra/` | `terraform fmt`, `validate` (platform + bootstrap), Checkov on all Terraform |
+| **Destroy platform** | [destroy.yml](../.github/workflows/destroy.yml) | manual, typed confirmation `destroy dusttrack-dev`, environment `infra-destroy` (required reviewer), default branch only | OIDC → Terraform role (`infra/bootstrap`) → `scripts/eks/down.sh`: Argo CD Application, app (ALB, volumes), `terraform destroy`, leftover report (artifact). Keeps the state bucket, the Terraform role and the legacy prototype |
 | **Rollback** | [rollback.yml](../.github/workflows/rollback.yml) | manual (Actions → Rollback → Run workflow) | GitOps rollback: reverts the last `release(dev):` commit, or pins a chosen earlier `sha-` tag; Argo CD rolls back; waits for the rollout |
 
 `terraform apply` is never run by CI: infrastructure changes (including the Argo CD installation) are applied by an operator after
-reading the plan.
+reading the plan. The only Terraform command CI can run against AWS is `destroy`, through the manual, approved Destroy workflow.
 
 ## 1. What the pipeline does, step by step (audited 2026-12-12)
 

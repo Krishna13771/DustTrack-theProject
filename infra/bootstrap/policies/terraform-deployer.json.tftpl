@@ -17,7 +17,8 @@
         "wafv2:*",
         "acm:*",
         "cognito-idp:*",
-        "elasticloadbalancing:Describe*"
+        "elasticloadbalancing:Describe*",
+        "tag:GetResources"
       ],
       "Resource": "*",
       "Condition": { "StringEquals": { "aws:RequestedRegion": "${region}" } }

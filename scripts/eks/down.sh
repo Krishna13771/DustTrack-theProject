@@ -9,7 +9,9 @@ need terraform aws kubectl helm
 tf_init >/dev/null
 load_outputs
 
-read -r -p "Destroy the DustTrack EKS platform '$TF_ENV' ($CLUSTER_NAME) in $AWS_ACCOUNT_ID/$AWS_REGION? Type 'destroy': " answer
+# Non-interactive use (GitHub "Destroy" workflow): CONFIRM_DESTROY=destroy
+answer="${CONFIRM_DESTROY:-}"
+[ -n "$answer" ] || read -r -p "Destroy the DustTrack EKS platform '$TF_ENV' ($CLUSTER_NAME) in $AWS_ACCOUNT_ID/$AWS_REGION? Type 'destroy': " answer
 [ "$answer" = "destroy" ] || die "aborted"
 
 log "Stop Argo CD from re-creating the app (delete its Application, keep the objects for the next step)"

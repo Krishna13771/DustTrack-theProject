@@ -25,4 +25,4 @@ log "Configure kubectl"
 aws eks update-kubeconfig --name "$CLUSTER_NAME" --region "$AWS_REGION"
 kubectl get nodes -o wide
 
-log "Done. Next: scripts/eks/deploy.sh   (dashboard: $(tf_out cloudwatch_dashboard_url))"
+log "Done. Argo CD now deploys the app from Git: kubectl -n argocd get application dusttrack   (dashboard: $(tf_out cloudwatch_dashboard_url))"
