@@ -177,8 +177,10 @@ for Kubernetes, and the manifests are portable.
 
 * **React 19 + Vite.** Components:
   * `Login`
-  * `InspectorDashboard`: segment list, submission form with progress steps and polling, history.
-  * `SupervisorDashboard`: stats, distributions, filterable history.
+  * `InspectorDashboard`: road list (new roads tagged *To inspect*), submission form with progress steps and polling (every 2 s,
+    up to 6 min, elapsed time shown), history that refreshes itself every 5 s while a photo is pending or processing.
+  * `SupervisorDashboard`: stats, distributions, filterable history (refreshes every 3 s while work is in progress).
+  * `RoadManager` (supervisor): roads table and the *+ Add road* form (`POST /api/segments`).
   * `InspectionDetail`: photo, assessment, priority breakdown, review and retry.
 * **`api.js`** is the only place that does HTTP. The base URL is `VITE_API_BASE_URL` (default `/api`, same origin). The bearer token is never sent to absolute (third-party) URLs, so a future presigned-S3 upload URL will not receive the session token.
 * **Photos are authenticated.** `<img src>` cannot carry a bearer token, so `AuthImage` fetches the image as a Blob and shows it through an object URL.
@@ -193,7 +195,7 @@ for Kubernetes, and the manifests are portable.
 | `schemas/` | Pydantic API schemas (`api.py`) and the AI response contract (`ai.py`) |
 | `repositories/` | `base.py` protocols; `sqlite.py` implementations; `seed.py` demo data |
 | `services/` | `inspection_service.py` (workflow), `ai_client.py`, `priority.py`, `image_validation.py`, `storage.py`, `auth_service.py`, `dashboard_service.py`, `presenters.py` |
-| `routes/` | `system.py` (health, auth), `segments.py`, `inspections.py` (uploads, inspections, review, retry, dashboard) |
+| `routes/` | `system.py` (health, auth), `segments.py` (list, get, supervisor-only create), `inspections.py` (uploads, inspections, review, retry, dashboard) |
 
 ### AI service (`services/ai-service/dusttrack_ai`)
 

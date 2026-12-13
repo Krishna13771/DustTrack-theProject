@@ -28,7 +28,7 @@
 
 ### Node sizing
 
-Default: managed node group of **2 × m7i-flex.large** (2 vCPU, 8 GiB; Free Tier eligible, because the AWS account only allows Free Tier instance types — the first apply with m6i.xlarge failed with `InvalidParameterCombination`) in two AZs, scaling to 3. Requests: Ollama 0.5 vCPU / 5 GiB (limit 2 vCPU / 7 GiB), app pods about 0.65 vCPU / 0.8 GiB, add-ons about 0.4 vCPU per node, so one node holds Ollama and the other the rest. With 1 physical core, CPU inference is slow: about **2 minutes per photo** (measured, see DEVELOPMENT_DECISIONS D20; the AI service timeout is 240 s). Larger or GPU instances are not available on a Free Tier account. More vCPUs shorten CPU inference roughly linearly; a GPU node (`g4dn.xlarge` + NVIDIA device plugin) would cut it to seconds (not configured).
+Default: managed node group of **2 × m7i-flex.large** (2 vCPU, 8 GiB; Free Tier eligible, because the AWS account only allows Free Tier instance types — the first apply with m6i.xlarge failed with `InvalidParameterCombination`) in two AZs, scaling to 3. Requests: Ollama 0.5 vCPU / 5 GiB (limit 2 vCPU / 7 GiB), app pods about 0.65 vCPU / 0.8 GiB, add-ons about 0.4 vCPU per node, so one node holds Ollama and the other the rest. With 1 physical core, CPU inference is slow: about **2–2.5 minutes per photo** (measured, see DEVELOPMENT_DECISIONS D20; the AI service timeout is 240 s, the backend's 300 s, and the UI waits up to 6 minutes). Larger or GPU instances are not available on a Free Tier account. More vCPUs shorten CPU inference roughly linearly; a GPU node (`g4dn.xlarge` + NVIDIA device plugin) would cut it to seconds (not configured).
 
 ## 3. Create the platform (Terraform)
 
@@ -174,7 +174,7 @@ kubectl -n dusttrack exec deploy/backend -- python -c \
 * **Scaling Ollama horizontally**: each replica needs the model on its own storage. Convert the Deployment to a StatefulSet with `volumeClaimTemplates` (one gp3 PVC per replica, each initialised by the same init container), or put the models on EFS (slower model load). Raise `OLLAMA_NUM_PARALLEL` only with matching memory.
 * **AI service and frontend** are stateless and have HPAs (`charts/dusttrack/templates/hpa.yaml`); the AI HPA adds availability, not inference capacity.
 * **Backend** stays at 1 replica while it uses SQLite (RWO EBS, `Recreate`). Moving to DynamoDB/RDS and S3 removes this limit.
-* **Timeouts**: keep `AI_SERVICE_TIMEOUT_SECONDS (300) > OLLAMA_TOTAL_DEADLINE_SECONDS (280) > OLLAMA_TIMEOUT_SECONDS (240)` when tuning.
+* **Timeouts**: keep `AI_SERVICE_TIMEOUT_SECONDS (300) > OLLAMA_TOTAL_DEADLINE_SECONDS (280) > OLLAMA_TIMEOUT_SECONDS (240)` when tuning, and the UI's wait (`POLL_LIMIT_MS`, 6 min, in `services/frontend/src/components/InspectorDashboard.jsx`) above all of them.
 * **Upgrades**: bump `ollama.image` in `charts/dusttrack/values.yaml` and `docker-compose.yml` together (the validator checks they match). `Recreate` strategy means a short inference outage during an Ollama rollout; inspections submitted meanwhile become `FAILED` and can be retried.
 * **Observability**: all services log JSON to stdout (provider, model, category, durations; never images or secrets). Container Insights (Terraform add-on) ships logs and metrics to CloudWatch; dashboard and alarms in `infra/eks/modules/monitoring`.
 

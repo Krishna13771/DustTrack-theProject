@@ -6,7 +6,7 @@
 
 ## 1. Problem and requirements
 
-City road-cleaning crews need to know which roads to clean first. Inspectors photograph a road; a self-hosted vision-language model (Qwen2.5-VL 3B via Ollama) assesses visible dust and debris; a transparent rule turns that into a 0–100 priority; supervisors review it.
+City road-cleaning crews need to know which roads to clean first. Supervisors add the roads to inspect; inspectors photograph a road; a self-hosted vision-language model (Qwen2.5-VL 3B via Ollama) assesses visible dust and debris; a transparent rule turns that into a 0–100 priority; supervisors review it.
 
 The platform team wants to evaluate Kubernetes on AWS with **self-healing, scaling and rolling updates**.
 

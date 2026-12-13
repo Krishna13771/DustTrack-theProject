@@ -152,7 +152,7 @@ passed. A warm-up inference with a tiny image was tried and dropped: it cost 66 
 9. UI polling shows the result          badge "Qwen2.5-VL", explanation, observations, priority
 ```
 
-Timeout chain: `OLLAMA_TIMEOUT_SECONDS 240` < `OLLAMA_TOTAL_DEADLINE_SECONDS 280` < backend `AI_SERVICE_TIMEOUT_SECONDS 300` (< stale-processing sweep 5 min).
+Timeout chain: `OLLAMA_TIMEOUT_SECONDS 240` < `OLLAMA_TOTAL_DEADLINE_SECONDS 280` < backend `AI_SERVICE_TIMEOUT_SECONDS 300` (< stale-processing sweep 5 min) < UI wait 6 min (the browser polls every 2 s and shows the elapsed time).
 
 ## 7. Network boundaries
 

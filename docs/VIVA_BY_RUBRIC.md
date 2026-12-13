@@ -75,6 +75,11 @@ The NAT gateway is single too (saves ≈ USD 41/month). Production: RDS/DynamoDB
 A: Each part scales and fails independently: the AI service scales on CPU without touching the database; the frontend can roll out
 without restarting the model. NetworkPolicies isolate them, so only the AI service can call Ollama.
 
+**Q: Why are the backend and the AI service separate?**
+A: The backend serves many fast requests (sign-in, roads, uploads, database); one AI assessment takes minutes of CPU. Apart, a slow
+or crashed AI never blocks sign-in or dashboards (the inspection becomes `FAILED`, retryable), each is scaled and released on its
+own, and the AI service has no database or user access. Cost: one more image, deployment and network hop.
+
 **Q: Why EKS and not one EC2 instance with Docker Compose, or ECS?**
 A: One instance is one failure domain and updates mean downtime. The brief asks for Kubernetes; EKS gives self-healing, HPA, rolling
 updates and NetworkPolicies, and AWS runs the control plane. ECS would be simpler but is AWS-only. Compose is still used locally
@@ -419,7 +424,7 @@ rolling update → rollback and Argo CD OutOfSync → sync → dashboard and ala
 | --- | --- | --- | --- |
 | One NAT gateway | ≈ USD 41/month saved | an AZ outage stops outbound traffic | one NAT per AZ |
 | Single backend replica (SQLite) | simple, cheap | short API gap on restart or release | RDS/DynamoDB + S3, then scale |
-| Single Ollama replica, CPU only | no GPU cost (not allowed on the account) | 2–3 min per photo, restart reloads 3 GB | GPU node group or managed model endpoint |
+| Single Ollama replica, CPU only | no GPU cost (not allowed on the account) | 2–3 min per photo (UI waits up to 6 min and shows elapsed time), restart reloads 3 GB (preloaded before Ready) | GPU node group or managed model endpoint |
 | Self-signed certificate | no domain needed | browser warning | domain + ACM |
 | Argo CD self-heal off | kubectl rollback can be shown | drift isn't corrected automatically | self-heal on, roll back via Git |
 | Public EKS API (IAM-authenticated) | GitHub-hosted runners can reach it | larger attack surface | private endpoint + self-hosted runners |

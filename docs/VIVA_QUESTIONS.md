@@ -337,3 +337,23 @@ The network dropped in the middle of `terraform apply`. Terraform could not uplo
 lock. I compared it with the remote state: the only difference was the 4 RBAC changes that had already been applied. I removed the
 stale lock with `terraform force-unlock`, uploaded the saved state with `terraform state push` (S3 versioning kept the older one),
 and the next plan showed only the two Helm releases still missing, which I applied. Nothing was recreated.
+
+## Application changes (added 2026-12-13)
+
+**70. Why are the backend and the AI service two services and not one?**
+They do different work. The backend answers many fast requests (sign-in, roads, uploads, SQLite); one AI assessment takes minutes
+and a full CPU. Separate, a slow or crashed AI never blocks sign-in or dashboards (the inspection becomes `FAILED` and can be
+retried), each has its own replicas, HPA, resource limits and release, and the AI service never touches the database or user
+accounts; NetworkPolicies let only the backend call it and only it call Ollama. The cost is one more image, deployment and network
+hop; for a small app one service would also work, but slow, heavy AI work is exactly the case where the split pays off.
+
+**71. Who decides which roads are inspected?**
+Supervisors. `POST /api/segments` is supervisor-only (403 for inspectors, 401 without a token), validates the input, rejects a
+duplicate name in the same ward with 409 `SEGMENT_EXISTS`, and assigns the next id (`SEG-0xx`) inside one SQLite transaction. The
+inspector's list tags roads with no inspection yet as *To inspect*.
+
+**72. The first photo used to fail. Why, and what did you change?**
+Two causes. (1) Ollama loaded the 3 GB model only on the first request, so that photo paid the load and passed the 240 s limit: now
+the model is loaded when Ollama starts and kept (`keep_alive -1`), and the pod is Ready only after that. (2) The page stopped waiting
+after 120 s while inference on EKS takes about 2 min 20 s, so a photo that succeeded looked failed: now the page waits up to 6
+minutes (longer than the backend's 5-minute limit), shows the elapsed time, and *My inspections* refreshes itself.

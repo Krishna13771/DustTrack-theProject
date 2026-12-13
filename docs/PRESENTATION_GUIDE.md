@@ -60,8 +60,9 @@ Say it in words:
 5. The backend asks the **AI service** to assess it. The AI service reads the photo from EFS (shared storage) and sends it to
    **Ollama**, which runs the vision model and answers in JSON.
 6. The AI service validates the JSON against a schema. The backend computes the **priority score** (a fixed, explainable formula) and
-   stores the result. The browser polls until it is *COMPLETED*.
-7. The **supervisor** sees all inspections and approves or changes the priority.
+   stores the result. The browser polls every 2 s (up to 6 min, showing the elapsed time) until it is *COMPLETED*.
+7. The **supervisor** sees all inspections and approves or changes the priority. Supervisors also add the roads to inspect
+   (*+ Add road*); a new road shows as *To inspect* for inspectors.
 
 **Who may talk to whom** is enforced by Kubernetes NetworkPolicies: internet → frontend → backend → ai-service → Ollama, nothing else.
 
@@ -160,7 +161,7 @@ Run in a terminal with kubeconfig set (`aws eks update-kubeconfig --name dusttra
 | 2 | `kubectl get deploy,pods,svc,hpa,ingress -n dusttrack` | "Four Deployments; only the Ingress is public; the HPA watches CPU." |
 | 3 | Open the ALB URL, sign in as inspector, upload a photo | "Cognito sign-in, HTTPS through WAF. The AI runs inside our cluster; on CPU it takes ~2–3 minutes." |
 | 4 | While it runs: `kubectl logs deploy/ai-service -n dusttrack --tail=5` | "Structured JSON logs; CloudWatch collects them." |
-| 5 | Sign in as supervisor, review the result | "Role-based access: an inspector gets 403 on this page." |
+| 5 | Sign in as supervisor, review the result; optionally *Roads → + Add road* | "Role-based access: an inspector gets 403 on this page. Supervisors decide which roads are inspected; the new road appears as *To inspect* for inspectors." |
 | 6 | `kubectl get pods -n dusttrack -l app.kubernetes.io/name=frontend`, then delete **one** of them: `kubectl delete pod -n dusttrack <frontend-pod-name>`, then `kubectl get pods -n dusttrack -w` | "Self-healing: the Deployment replaces the pod; the site stays up." |
 | 7 | `kubectl rollout history deploy/frontend -n dusttrack` then `kubectl rollout undo deploy/frontend -n dusttrack`, then `kubectl -n argocd get application dusttrack` | "Every rollout is recorded with its cause; undo goes back one version with zero downtime. Argo CD now shows OutOfSync: the cluster differs from Git. A sync puts Git's version back." |
 | 8 | GitHub → Actions → latest CI/CD run, then the `release(dev): sha-…` commit, then the Argo CD UI (port-forward) | "Test → scan → build → commit the tag; Argo CD pulls it and deploys; CI verifies and reverts on failure." |
@@ -200,6 +201,8 @@ Examiners love these. Each one shows you understand the system, not only that it
 | 7 | Build/deploy jobs were skipped on GitHub | the variables were set on the `eks-dev` environment only; the job's `if:` runs before the environment is loaded | set them as **repository** variables |
 | 8 | CI could not sign in to AWS (`AssumeRoleWithWebIdentity` denied) | GitHub now sends the owner and repository **ids** in the OIDC subject; the role only trusted the name form | found the real subject in CloudTrail, changed the trust (Terraform, 1 change) to the id-pinned form; re-run deployed green |
 | 9 | Network dropped in the middle of `terraform apply` (installing Argo CD) | DNS failures on the laptop; Terraform could not save state to S3 and left `errored.tfstate` plus a stale lock | compared the saved file with the remote state (difference: exactly the 4 RBAC changes already applied), `terraform force-unlock`, `terraform state push errored.tfstate` (old version kept by S3 versioning), re-plan showed only the 2 missing Helm releases, applied |
+| 10 | The first photo after a restart failed with `OLLAMA_TIMEOUT` | Ollama loaded the 3 GB model only on the first request and unloaded it after 30 min idle, so the first photo paid the load and passed the 240 s limit | Ollama now loads the model at start (`keep_alive -1`, same context size as the app) and is Ready only after that; first photo after a restart passed in 2 min 10 s |
+| 11 | The inspector page said "Analysis is taking longer than expected" although the photo finished | the page stopped waiting after 120 s, but inference on EKS takes about 2 min 20 s; the list did not refresh itself | the page waits up to 6 min (above the backend's 5-min limit), shows the elapsed time, and *My inspections* refreshes itself while a photo is processing |
 
 ## 11. Honest limits (say them before you are asked)
 

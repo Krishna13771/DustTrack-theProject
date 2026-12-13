@@ -27,6 +27,10 @@ A short record of each decision, the alternatives considered and the reason for 
 * **Alternatives:** A synchronous request (holds the HTTP call for the whole Bedrock latency); a message queue (SQS, Redis or RabbitMQ). The brief forbids adding Redis, RabbitMQ or Kafka.
 * **Why:** It matches the brief's status lifecycle (`PENDING → PROCESSING → …`) and the legacy polling UX, and adds no infrastructure.
 * **Trade-off:** In-process tasks die with the pod. This is mitigated by guarded transitions, `FAILED` + retry, and a periodic sweep that converts stuck work to a retryable `FAILED / PROCESSING_INTERRUPTED`. Phase 2 can move to SQS if needed.
+* **UI wait (2026-12-13):** the submission form first gave up after 120 s, but CPU inference on EKS takes about 2 min 10–20 s, so a
+  photo that succeeded was shown as "taking longer than expected". The form now polls every 2 s for up to 6 minutes (above the
+  backend's 300 s `AI_SERVICE_TIMEOUT_SECONDS`, after which the inspection is `FAILED` anyway), shows the elapsed time, and *My
+  inspections* refreshes every 5 s while anything is pending or processing.
 
 ### D6. The backend sends an image *reference*, not bytes, to the AI service
 

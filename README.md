@@ -18,6 +18,17 @@ Built for the UC07 brief *Microservice Deployment on Amazon EKS*: everything fro
 
 ---
 
+## What the app does
+
+| Role | Can do |
+| --- | --- |
+| **Supervisor** | adds the roads to inspect (*Roads → + Add road*: name, ward, category, length, location), sees every inspection, dashboard and statistics, reviews or overrides the AI's priority, retries a failed assessment |
+| **Inspector** | sees the road list (new roads are tagged *To inspect*), uploads a photo of a road, follows the AI assessment, sees their own inspections |
+
+An assessment runs in the background (CPU inference, about 2–3 minutes on EKS). The page shows how long it has been running and
+waits up to 6 minutes, which is longer than the backend's own 5-minute AI limit, so a normal photo never shows an error. *My
+inspections* refreshes itself while a photo is still processing, so leaving or reloading the page is safe.
+
 ## At a glance
 
 | | |
@@ -52,9 +63,14 @@ flowchart LR
   eks -->|metrics, logs| cw[CloudWatch] --> sns[SNS e-mail]
 ```
 
-**How a photo flows:** browser → ALB (WAF, HTTPS) → Nginx → backend validates the image and stores it on EFS → ai-service reads it → Ollama returns a JSON assessment → backend validates it, computes the priority and stores it → the browser polls for the result.
+**How a photo flows:** browser → ALB (WAF, HTTPS) → Nginx → backend validates the image and stores it on EFS → ai-service reads it → Ollama returns a JSON assessment → backend validates it, computes the priority and stores it → the browser polls for the result (every 2 s, up to 6 min).
 
 **Each service has one job.** Only the frontend is reachable from outside. Only the AI service may call Ollama. NetworkPolicies enforce both.
+
+**Why the backend and the AI service are separate:** the backend handles many fast requests (sign-in, roads, uploads, database),
+while one AI assessment takes minutes and a lot of CPU. Kept apart, a slow or crashed AI never blocks sign-in or the dashboards (the
+inspection just becomes `FAILED` and can be retried), each scales and is released on its own, and the AI service never touches the
+database or user accounts. The cost is one more image, deployment and network hop.
 
 More: [architecture](docs/ARCHITECTURE.md) · [platform decisions](docs/DESIGN_DECISIONS.md) · [design decisions](docs/DEVELOPMENT_DECISIONS.md) · [AI integration](docs/AI_INTEGRATION.md)
 

@@ -90,7 +90,7 @@ docker run --rm --network dusttrack_inference -e RUN_OLLAMA_LIVE=1 -e OLLAMA_BAS
 curl.exe http://127.0.0.1:11435/api/tags
 ```
 
-Inference runs on the CPU: expect tens of seconds per photo (the first request also loads the model into memory). The UI keeps polling until the result arrives.
+Inference runs on the CPU: expect about 1.5–2 minutes per photo on a laptop (the model is loaded once when Ollama starts, so the first photo is no slower). The UI shows the elapsed time and keeps polling (every 2 s, up to 6 minutes); *My inspections* refreshes itself while a photo is processing.
 
 ## 5. Stop and restart
 
