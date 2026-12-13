@@ -43,7 +43,10 @@ module "eks" {
   create_kms_key                  = true
   enable_kms_key_rotation         = true
   kms_key_deletion_window_in_days = 7
-  cluster_encryption_config       = { resources = ["secrets"] }
+  # Key administrators listed explicitly (default: whoever runs Terraform, so the policy flip-flopped
+  # between the GitHub Terraform role and the admin user). The account root statement stays as well.
+  kms_key_administrators    = var.cluster_admin_principal_arns
+  cluster_encryption_config = { resources = ["secrets"] }
 
   cluster_enabled_log_types              = ["api", "audit", "authenticator"]
   cloudwatch_log_group_retention_in_days = 7

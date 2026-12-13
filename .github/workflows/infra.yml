@@ -117,19 +117,46 @@ jobs:
           terraform_version: 1.14.7
           terraform_wrapper: false
 
-      - name: Terraform plan
-        id: plan
-        env:
-          ALARM_EMAIL: ${{ secrets.ALARM_EMAIL }}
-          DEMO_PASSWORDS: ${{ secrets.DEMO_PASSWORDS }}
+      - name: Is the platform already created?
+        id: status
         run: |
           terraform -chdir=infra/eks init -input=false -reconfigure -backend-config="../environments/${TF_ENV}/backend.hcl"
           existing="$(terraform -chdir=infra/eks state list | wc -l)"
           echo "existing=$existing" >> "$GITHUB_OUTPUT"
+          if [ "$existing" -gt 0 ]; then
+            CLUSTER="$(terraform -chdir=infra/eks output -raw cluster_name 2>/dev/null || echo "dusttrack-${TF_ENV}")"
+            read -r status version created < <(aws eks describe-cluster --name "$CLUSTER" --region "$AWS_REGION" \
+              --query 'cluster.[status,version,createdAt]' --output text 2>/dev/null || echo "NOT-FOUND - -")
+            msg="dusttrack-${TF_ENV} is ALREADY CREATED (cluster ${CLUSTER}: ${status}, Kubernetes ${version}, ${existing} resources in Terraform state). This run only applies changes from Git to it; it never deletes or re-creates anything."
+            echo "::notice title=Platform already created::$msg"
+            {
+              echo "## Platform already created"
+              echo "| | |"
+              echo "|---|---|"
+              echo "| Cluster | \`$CLUSTER\` |"
+              echo "| Status | **$status** |"
+              echo "| Kubernetes | $version |"
+              echo "| Created | ${created%%.*} |"
+              echo "| Resources in Terraform state | $existing |"
+              echo ""
+              echo "Mode: **update** - only changes in Git are applied (never a delete or re-create)."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::notice title=New platform::No dusttrack-${TF_ENV} platform yet - creating it from scratch (about 25 minutes; billing starts)."
+            echo "## New platform: creating dusttrack-${TF_ENV} from scratch" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Terraform plan
+        env:
+          EXISTING: ${{ steps.status.outputs.existing }}
+          ALARM_EMAIL: ${{ secrets.ALARM_EMAIL }}
+          DEMO_PASSWORDS: ${{ secrets.DEMO_PASSWORDS }}
+        run: |
           # On an existing platform a missing secret would silently change live values (new generated
           # demo passwords, alarm subscription removed), so both are required then.
-          if [ "$existing" -gt 0 ] && { [ -z "$ALARM_EMAIL" ] || [ -z "$DEMO_PASSWORDS" ]; }; then
-            echo "::error::The platform exists ($existing resources in state). Set the repository secrets ALARM_EMAIL and DEMO_PASSWORDS to the current values first. Nothing was changed."
+          if [ "$EXISTING" -gt 0 ] && { [ -z "$ALARM_EMAIL" ] || [ -z "$DEMO_PASSWORDS" ]; }; then
+            echo "::error title=Secrets missing::The platform is already created. To apply changes to it, set the repository secrets ALARM_EMAIL and DEMO_PASSWORDS to the current values (Settings -> Secrets and variables -> Actions). Nothing was changed."
+            echo "**Stopped:** repository secrets \`ALARM_EMAIL\` / \`DEMO_PASSWORDS\` are not set. Nothing was changed." >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
           [ -z "$ALARM_EMAIL" ] || export TF_VAR_alarm_email="$ALARM_EMAIL"
@@ -137,20 +164,21 @@ jobs:
           terraform -chdir=infra/eks plan -input=false -no-color -var-file="../environments/${TF_ENV}/terraform.tfvars" -out=create.tfplan
 
       - name: Plan guard (no destroy or replace; cluster admin access untouched)
+        id: guard
         env:
-          EXISTING: ${{ steps.plan.outputs.existing }}
+          EXISTING: ${{ steps.status.outputs.existing }}
         run: |
           terraform -chdir=infra/eks show -json create.tfplan > plan.json
           count() { jq "[.resource_changes[]? | select($1)] | length" plan.json; }
           adds=$(count '.change.actions == ["create"]')
           changes=$(count '.change.actions == ["update"]')
           deletes=$(count '.change.actions | index("delete")')
+          moves=$(count '.previous_address != null')
           # Cluster admin access (EKS access entries / policy associations) may only be created on a new platform.
           admin=$(count '(.type == "aws_eks_access_entry" or .type == "aws_eks_access_policy_association") and (.change.actions != ["no-op"]) and (.change.actions != ["read"])')
           {
-            echo "### Create / update dusttrack-${TF_ENV}"
-            echo "Requested by @${GITHUB_ACTOR} in run ${GITHUB_RUN_ID} ($EXISTING resources already in state):"
-            echo "**${adds} to add, ${changes} to change, ${deletes} to destroy or replace**"
+            echo "### Plan"
+            echo "Requested by @${GITHUB_ACTOR} in run ${GITHUB_RUN_ID}: **${adds} to add, ${changes} to change, ${deletes} to destroy or replace, ${moves} renamed in state**"
             echo '```'
             jq -r '.resource_changes[]? | select(.change.actions != ["no-op"] and .change.actions != ["read"]) | "\(.change.actions | join("/"))  \(.address)"' plan.json
             jq -r '.resource_changes[]? | select(.previous_address != null) | "moved   \(.previous_address) -> \(.address)"' plan.json
@@ -164,8 +192,16 @@ jobs:
             echo "::error::The plan would change cluster admin access on the running cluster. Nothing was applied."
             exit 1
           fi
+          if [ $((adds + changes + moves)) -eq 0 ]; then
+            echo "::notice title=Nothing to do::dusttrack-${TF_ENV} is already created and matches Git. Nothing was applied."
+            echo "**Already created and up to date - nothing to apply.**" >> "$GITHUB_STEP_SUMMARY"
+            echo "apply=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "apply=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Terraform apply (new platform about 25 minutes; billing starts)
+        if: steps.guard.outputs.apply == 'true'
         run: terraform -chdir=infra/eks apply -input=false create.tfplan
 
       - name: Platform health check (scripts/eks/health-check.sh)
@@ -180,7 +216,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DEPLOY_ENABLED: ${{ vars.EKS_DEPLOY_ENABLED }}
-          EXISTING: ${{ steps.plan.outputs.existing }}
+          EXISTING: ${{ steps.status.outputs.existing }}
         run: |
           if [ "$EXISTING" -gt 0 ]; then
             echo "Existing platform updated; the application is unchanged (Argo CD keeps deploying from Git)." >> "$GITHUB_STEP_SUMMARY"

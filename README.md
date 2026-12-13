@@ -344,6 +344,8 @@ flowchart LR
   values come from the repository secrets `ALARM_EMAIL` and `DEMO_PASSWORDS` (HCL map `{inspector1="...", supervisor1="..."}`);
   on an existing platform both are required (otherwise live values would change). On a running cluster the guard also refuses
   any change to cluster admin access (EKS access entries), and the plan is listed in the run summary.
+  If the platform already exists the run says so first ("Platform already created": cluster status, Kubernetes version,
+  resources in state); if Git and AWS already match it reports "nothing to apply" and skips the apply.
 * **destroy**, the **one-click teardown**: type `destroy dusttrack-dev`, approve the run (environment `infra-destroy`). Runs
   `scripts/eks/down.sh`: deletes the Argo CD Application, deletes the app (the controllers remove the ALB and EBS volumes),
   `terraform destroy` of everything in `infra/eks` (about 15-20 min), then a leftover check in the run summary and as an artifact.
