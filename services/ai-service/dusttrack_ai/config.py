@@ -14,10 +14,9 @@ class Settings(BaseSettings):
     # Ollama is the only inference provider. No fallback to another provider or to fake output.
     ai_provider: Literal["ollama"] = "ollama"
 
-    # ---- Ollama (separate container / Kubernetes Deployment) ----
-    # Required, environment-specific: no default is baked into the code.
+    # ---- Ollama (separate container) ----
+    # Required: no default is baked into the code.
     #   Docker Compose: http://ollama:11434
-    #   AWS EKS:        http://ollama-inference:11434
     ollama_base_url: str
     # Verified Ollama library tag for Qwen2.5-VL-3B-Instruct, Q4_K_M: qwen2.5vl:3b-q4_K_M
     ollama_model: str = Field(min_length=1)
@@ -51,8 +50,7 @@ class Settings(BaseSettings):
             raise ValueError("OLLAMA_BASE_URL must be an http(s) URL, e.g. http://ollama:11434")
         return value
 
-    # Where image references are resolved (shared read-only volume: Docker named
-    # volume locally, ReadWriteMany PVC on EKS).
+    # Where image references are resolved (shared read-only Docker named volume).
     image_source: Literal["local"] = "local"
     image_root: str = "/data/uploads"
     max_image_bytes: int = Field(default=3_750_000, gt=0)

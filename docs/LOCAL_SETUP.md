@@ -44,7 +44,7 @@ docker compose up --build -d --wait
 
 What happens on the **first** start:
 
-1. `ollama` starts and runs `k8s/ollama/ensure-model.sh serve`: it waits for the Ollama API, sees that `qwen2.5vl:3b-q4_K_M` is not in the volume, **pulls it (~3.2 GB)**, verifies it, then keeps serving.
+1. `ollama` starts and runs `ollama/ensure-model.sh serve`: it waits for the Ollama API, sees that `qwen2.5vl:3b-q4_K_M` is not in the volume, **pulls it (~3.2 GB)**, verifies it, then keeps serving.
 2. The `ollama` health check (`ollama show qwen2.5vl:3b-q4_K_M`) only passes once the model is present. `--wait` and `depends_on: service_healthy` hold `ai-service`, then `backend`, then `frontend` until then. Allow up to 60 minutes on a slow connection.
 3. Follow the download: `docker compose logs -f ollama`.
 
@@ -120,7 +120,7 @@ docker compose down -v         # remove everything including the model
 | `AI_SERVICE_TIMEOUT_SECONDS` | image `60`, Compose `300` | Read timeout for one assessment. Must exceed `OLLAMA_TOTAL_DEADLINE_SECONDS` |
 | `INTERNAL_API_TOKEN` | empty | Sent as `X-Internal-Token` if set |
 | `STALE_PROCESSING_MINUTES` | `5` | After this, stuck `PENDING`/`PROCESSING` → `FAILED` (retryable) |
-| `AUTH_MODE` | `local` | `local` for Compose; `cognito` is used on EKS |
+| `AUTH_MODE` | `local` | local development sign-in (the only mode) |
 | `AUTH_SECRET` | empty → random per start | HS256 signing key. Set it to keep sessions across restarts |
 | `TOKEN_TTL_MINUTES` | `480` | Session length |
 | `DEMO_INSPECTOR_PASSWORD` | Compose: `inspector-demo` | Creates or updates `inspector1`. Unset in the image, so no user is created |
@@ -132,7 +132,7 @@ docker compose down -v         # remove everything including the model
 | Variable | Default | Description |
 | --- | --- | --- |
 | `AI_PROVIDER` | `ollama` | The only accepted value; no other provider, no fallback, no simulated output |
-| `OLLAMA_BASE_URL` | **required** (Compose: `http://ollama:11434`) | Ollama endpoint. EKS: `http://ollama-inference:11434` |
+| `OLLAMA_BASE_URL` | **required** (Compose: `http://ollama:11434`) | Ollama endpoint |
 | `OLLAMA_MODEL` | **required** (Compose: `qwen2.5vl:3b-q4_K_M`) | Ollama model tag |
 | `OLLAMA_TIMEOUT_SECONDS` | `240` | Read timeout of one inference call |
 | `OLLAMA_CONNECT_TIMEOUT_SECONDS` | `5` | Connect timeout |
@@ -168,7 +168,7 @@ docker compose down -v         # remove everything including the model
 ## 7. Tests
 
 ```powershell
-sh scripts/run-tests.sh        # Git Bash: backend, AI, integration, frontend build, Compose + K8s validation
+sh scripts/run-tests.sh        # Git Bash: backend, AI, integration, frontend build, Compose validation
 docker compose up -d --build --wait
 python tests/e2e/smoke_test.py                       # real inference through the whole stack (AI_WAIT_SECONDS=300)
 python tests/e2e/smoke_test.py --check <INSPECTION_ID>   # persistence after a restart
@@ -189,6 +189,6 @@ None of the automated suites need Ollama: the Ollama HTTP API is mocked (`httpx.
 | `FAILED · OLLAMA_ERROR` with "requires more system memory" | Give Docker more memory (`.wslconfig`) or raise `OLLAMA_MEMORY` |
 | `FAILED · OLLAMA_TIMEOUT` | CPU too slow for very large photos: raise `OLLAMA_TIMEOUT_SECONDS`, `OLLAMA_TOTAL_DEADLINE_SECONDS` and `AI_SERVICE_TIMEOUT_SECONDS` together |
 | `port is already allocated` on 8080 or 11435 | Set `FRONTEND_PORT` / `OLLAMA_DEBUG_PORT` in `.env` |
-| `ensure-model.sh` fails with `\r` / "not found" errors | The script has CRLF line endings. `.gitattributes` keeps it LF on new checkouts; for an existing one, save `k8s/ollama/ensure-model.sh` with LF line endings (VS Code status bar: CRLF → LF) |
+| `ensure-model.sh` fails with `\r` / "not found" errors | The script has CRLF line endings. `.gitattributes` keeps it LF on new checkouts; for an existing one, save `ollama/ensure-model.sh` with LF line endings (VS Code status bar: CRLF → LF) |
 | Signed out after `docker compose up` | Set a fixed `AUTH_SECRET` in `.env` |
 | Want a clean slate | `docker compose down -v` (also deletes the model) |

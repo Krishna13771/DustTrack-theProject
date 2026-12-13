@@ -4,13 +4,6 @@
 !.env.example
 *accessKeys*.csv
 
-# Terraform: state, plans, provider cache and local variable values
-*.tfstate
-*.tfstate.*
-*.tfplan
-.terraform/
-infra/eks/terraform.tfvars
-
 # Build and test output
 node_modules/
 dist/
@@ -18,6 +11,3 @@ __pycache__/
 *.pyc
 .pytest_cache/
 services/backend/data/
-
-# Terraform data directories of non-dev environments (TF_ENV=prod -> infra/eks/.terraform-prod)
-.terraform-*/

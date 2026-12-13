@@ -12,7 +12,6 @@
 !.env.example
 **/*.tfstate
 **/*.tfstate.*
-**/.terraform
 *accessKeys*.csv
 *.zip
 docs/

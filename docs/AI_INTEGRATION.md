@@ -5,14 +5,14 @@ The AI service has exactly **one** provider: a self-hosted **Qwen2.5-VL-3B-Instr
 | Setting | Value |
 | --- | --- |
 | `AI_PROVIDER` | `ollama` (the only accepted value; anything else fails at startup) |
-| `OLLAMA_BASE_URL` | `http://ollama:11434` in Docker Compose, `http://ollama-inference:11434` on EKS |
+| `OLLAMA_BASE_URL` | `http://ollama:11434` (Docker Compose service name) |
 | `OLLAMA_MODEL` | `qwen2.5vl:3b-q4_K_M` |
 
-The earlier mock, Amazon Bedrock and OpenRouter providers were removed; see [DEVELOPMENT_DECISIONS.md](DEVELOPMENT_DECISIONS.md). Container topology, model initialisation, storage and network boundaries are in [AI_INFERENCE_ARCHITECTURE.md](AI_INFERENCE_ARCHITECTURE.md).
+Ollama is the only provider: the earlier mock, Amazon Bedrock and OpenRouter providers were removed.
 
 ## 1. Decision: a pretrained vision-language model, not a trained one
 
-DustTrack does **not** train or fine-tune anything: no PyTorch or TensorFlow in the application images and no labelled dataset. Visual assessment uses a pretrained multimodal model, run by Ollama in its own container. The application images contain no model weights and no Ollama binary; the model lives in a persistent volume (Compose) or PVC (EKS).
+DustTrack does **not** train or fine-tune anything: no PyTorch or TensorFlow in the application images and no labelled dataset. Visual assessment uses a pretrained multimodal model, run by Ollama in its own container. The application images contain no model weights and no Ollama binary; the model lives in the persistent Docker volume `ollama-models`.
 
 * There is no labelled road-dust dataset to train on.
 * The output has to be *explainable text* (observations and a recommendation), not just a class label.
@@ -94,7 +94,7 @@ Logs carry provider, model, error category, `done_reason` and timings. They neve
 | Endpoint | Meaning |
 | --- | --- |
 | `GET /health` | Liveness: the AI process is up. Always 200 while the process runs; reports provider, model and base URL. |
-| `GET /ready` | 200 only when Ollama answers `/api/version` **and** `/api/show` finds the configured model; otherwise 503 with `ollama_reachable`, `model_available` and an error. Used as the Kubernetes readiness probe. |
+| `GET /ready` | 200 only when Ollama answers `/api/version` **and** `/api/show` finds the configured model; otherwise 503 with `ollama_reachable`, `model_available` and an error. |
 
 ## 7. Settings
 

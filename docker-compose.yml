@@ -99,7 +99,7 @@ services:
     environment:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       AI_PROVIDER: ollama
-      # Compose service DNS name of the Ollama container (EKS uses http://ollama-inference:11434).
+      # Compose service DNS name of the Ollama container.
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5vl:3b-q4_K_M}
       OLLAMA_TIMEOUT_SECONDS: ${OLLAMA_TIMEOUT_SECONDS:-240}
@@ -141,8 +141,8 @@ services:
       OLLAMA_MAX_LOADED_MODELS: "1"
     volumes:
       - ollama-models:/root/.ollama
-      # Same script as the Kubernetes initContainer (single source of truth).
-      - ./k8s/ollama/ensure-model.sh:/opt/dusttrack/ensure-model.sh:ro
+      # Pulls the model on first start, then serves it.
+      - ./ollama/ensure-model.sh:/opt/dusttrack/ensure-model.sh:ro
     ports:
       # Loopback only, for local debugging (curl http://127.0.0.1:11435/api/tags).
       # 11435, not 11434, so it never collides with an Ollama installed on Windows

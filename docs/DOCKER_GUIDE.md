@@ -55,7 +55,7 @@ docker build --target test services/ai-service   # runs 51 AI tests
 
 * Python services run `uvicorn` in exec form as PID 1. On `SIGTERM` they stop accepting connections and finish in-flight requests within `--timeout-graceful-shutdown 20`. Compose `stop_grace_period` is 25 s.
 * Nginx uses `STOPSIGNAL SIGQUIT` (graceful worker shutdown).
-* Work interrupted by a kill is never silently lost: see "Interrupted work" in ARCHITECTURE.md.
+* Work interrupted by a kill is never silently lost: at startup the backend marks inspections stuck in PENDING/PROCESSING as FAILED (retryable).
 
 ## Compose
 
@@ -93,4 +93,4 @@ docker compose down [-v]                   # stop [and delete data]
 IMAGE_TAG=1.0.0 docker compose build       # tag images for a release
 ```
 
-> The backend runs as a single replica because SQLite allows one writer (also on EKS, where its database is an RWO volume). A DynamoDB adapter would remove that limit.
+> The backend runs as a single replica because SQLite allows one writer.

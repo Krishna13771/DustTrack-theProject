@@ -1,11 +1,10 @@
 """Ollama inference provider (Qwen2.5-VL-3B-Instruct, Q4_K_M).
 
-Ollama runs as its own container (Docker Compose service "ollama") or its own
-Kubernetes Deployment (Service "ollama-inference"). This module only talks to
+Ollama runs as its own container (Docker Compose service "ollama"). This module only talks to
 it over HTTP; no Ollama binary or model weight is part of this image.
 
 Endpoint and model come from the environment (OLLAMA_BASE_URL, OLLAMA_MODEL),
-so the same image runs locally and on EKS.
+so the image itself holds no environment-specific settings.
 
 Request: POST {OLLAMA_BASE_URL}/api/chat, non-streaming, the photo as a base64
 image on the user message, temperature 0 and a JSON-schema "format" so the

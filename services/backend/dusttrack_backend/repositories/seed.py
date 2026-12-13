@@ -1,8 +1,7 @@
 """Demonstration seed data for local development.
 
-SEG-001..SEG-003 reuse the IDs, names, wards and coordinates from the legacy
-DynamoDB seed (infra/terraform/modules/database/main.tf). The remaining
-segments are realistic demo roads around the DTU / Rohini area of Delhi.
+SEG-001..SEG-003 reuse the IDs, names, wards and coordinates from the first
+prototype. The remaining segments are realistic demo roads around the DTU / Rohini area of Delhi.
 Coordinates are approximate and for demonstration only.
 """
 
@@ -48,9 +47,6 @@ def seed_demo_data(settings: Settings, segments: SegmentRepository, users: UserR
         for segment in DEMO_SEGMENTS:
             segments.upsert(segment)
         logger.info("Seeded %d demo road segments", len(DEMO_SEGMENTS))
-
-    if settings.auth_mode != "local":
-        return  # users live in the identity provider (Cognito), not in the local database
 
     demo_users = [
         ("USR-INSPECTOR-1", "inspector1", "Demo Inspector", Role.INSPECTOR, settings.demo_inspector_password),

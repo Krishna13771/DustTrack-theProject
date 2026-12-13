@@ -1,8 +1,7 @@
 """Local development authentication adapter.
 
 Issues short-lived HS256 tokens for users stored in the local database.
-NOT production-secure: see core/security.py. ``cognito_auth.CognitoAuthService``
-implements the same ``authenticate`` / ``resolve_token`` interface for EKS.
+NOT production-secure: see core/security.py.
 """
 
 import logging

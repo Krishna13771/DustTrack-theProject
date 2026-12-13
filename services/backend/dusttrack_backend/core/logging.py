@@ -1,4 +1,4 @@
-"""Structured single-line JSON logs to stdout (picked up by Docker / CloudWatch).
+"""Structured single-line JSON logs to stdout (read with docker compose logs).
 
 Never log tokens, passwords, Authorization headers or image bytes.
 """

@@ -1,8 +1,7 @@
 """Password hashing and token handling for the LOCAL development auth adapter.
 
 This is deliberately simple and is NOT a production identity system: there is
-no account lockout, no password reset and no MFA. On EKS the Amazon Cognito
-adapter (services/cognito_auth.py) is used instead.
+no account lockout, no password reset and no MFA. Use it for local development only.
 """
 
 import hashlib

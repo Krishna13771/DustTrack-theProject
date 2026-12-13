@@ -2,7 +2,7 @@
 
 The REAL backend app talks to the REAL AI service app over HTTP (via the AI
 app's TestClient as the backend's httpx client). Both share an image
-directory exactly as the Compose volume / EKS RWX PVC does. The AI service uses
+directory exactly as the Compose volume does. The AI service uses
 the real OllamaProvider; only Ollama's HTTP API is mocked (httpx.MockTransport).
 """
 

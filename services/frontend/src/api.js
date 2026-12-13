@@ -1,5 +1,5 @@
 // Single place for all backend communication. The frontend never talks to
-// the AI service, the database or AWS directly.
+// the AI service or the database directly.
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || "/api").replace(/\/$/, "");
 const TOKEN_KEY = "dusttrack.session";
