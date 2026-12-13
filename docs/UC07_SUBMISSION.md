@@ -186,7 +186,7 @@ scripts/eks/down.sh                                 # deletes ALB/volumes, terra
 
 ## 6. Cost estimate (ap-south-1, on-demand, approximate)
 
-Verify with the [AWS Pricing Calculator](https://calculator.aws/) before the demo; prices change.
+**AWS Pricing Calculator estimate (2026-12-13): USD 346.61/month** for 730 hours ([public estimate](https://calculator.aws/#/estimate?id=4d19ba1af2deaf17ffea367a922a2de82f7833e7), details and exports in [COST_ESTIMATE.md §A](COST_ESTIMATE.md#a-aws-pricing-calculator-estimate)). Prices change; recheck before relying on them.
 
 | Item | Quantity | Approx. USD / hour |
 | --- | --- | --- |

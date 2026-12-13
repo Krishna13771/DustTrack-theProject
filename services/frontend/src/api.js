@@ -75,6 +75,7 @@ export const api = {
   health: () => request("/health", { auth: false }),
   segments: () => request("/segments"),
   segment: (id) => request(`/segments/${encodeURIComponent(id)}`),
+  createSegment: (road) => request("/segments", { method: "POST", body: road }),
   createUploadUrl: (contentType) => request("/inspections/upload-url", { method: "POST", body: { content_type: contentType } }),
   uploadImage: (uploadUrl, blob, contentType) =>
     request(uploadUrl, { method: "PUT", body: blob, headers: { "Content-Type": contentType } }),

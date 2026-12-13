@@ -69,7 +69,8 @@ class SegmentOut(BaseModel):
     length_km: float
     latitude: float
     longitude: float
-    coordinates: list[list[float]] = Field(description="GeoJSON LineString coordinates, [longitude, latitude]")
+    coordinates: list[list[float]] = Field(
+        description="[longitude, latitude] positions: a LineString for seeded roads, one point for roads added by a supervisor")
     description: str
     inspection_count: int = 0
     latest_inspection: LatestInspectionSummary | None = None
@@ -78,6 +79,30 @@ class SegmentOut(BaseModel):
 class SegmentListResponse(BaseModel):
     items: list[SegmentOut]
     total: int
+
+
+class SegmentCreateRequest(BaseModel):
+    """A road a supervisor adds for inspectors to inspect. The ID is assigned by the server."""
+
+    name: str = Field(min_length=3, max_length=120)
+    ward: str = Field(min_length=1, max_length=40)
+    road_category: RoadCategory
+    length_km: float = Field(gt=0, le=100)
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    description: str = Field(default="", max_length=500)
+
+    @field_validator("name", "ward", "description")
+    @classmethod
+    def _strip(cls, value: str) -> str:
+        return " ".join(value.split())
+
+    @field_validator("name", "ward")
+    @classmethod
+    def _not_blank(cls, value: str) -> str:
+        if not value:
+            raise ValueError("must not be blank")
+        return value
 
 
 # ---------- uploads ----------

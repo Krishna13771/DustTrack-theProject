@@ -35,7 +35,7 @@ Gaps and their status: [ESE_UC07_GAP_ANALYSIS.md](ESE_UC07_GAP_ANALYSIS.md). Evi
 
 ## C. Infrastructure as Code and automation (10)
 
-* **What:** 14 Terraform modules, 35 typed variables (16 with validation rules), dev/prod environment files (`infra/environments/`), a bootstrap config for state and a least-privilege Terraform role (`infra/bootstrap/`, not yet applied), S3 remote state (encrypted, versioned, S3-native locking), outputs consumed by
+* **What:** 14 Terraform modules, 35 typed variables (16 with validation rules), dev/prod environment files (`infra/environments/`), a bootstrap config for state and a least-privilege Terraform role (`infra/bootstrap/`, applied 2026-12-13, used by the Destroy platform workflow), S3 remote state (encrypted, versioned, S3-native locking), outputs consumed by
   scripts; one command to create (`up.sh`), one to destroy (`down.sh`, with a leftover check).
 * **Why:** repeatable, reviewable infrastructure; create and destroy on demand to control cost.
 * **Where:** `infra/eks/`, `scripts/eks/`.
@@ -75,21 +75,21 @@ Gaps and their status: [ESE_UC07_GAP_ANALYSIS.md](ESE_UC07_GAP_ANALYSIS.md). Evi
 
 ## G. Cost awareness and resource hygiene (3)
 
-* **What:** estimate with Price List API prices, right-sizing, Budget alerts, tags on every resource, complete cleanup with a check.
+* **What:** [AWS Pricing Calculator estimate](https://calculator.aws/#/estimate?id=4d19ba1af2deaf17ffea367a922a2de82f7833e7) (USD 346.61/month, 730 h) cross-checked with Price List API prices, right-sizing, Budget alerts, tags on every resource, complete cleanup with a check.
 * **Where:** [COST_ESTIMATE.md](COST_ESTIMATE.md), `modules/governance`, `scripts/eks/down.sh`.
 * **Evidence:** `evidence/12-cost/`, `evidence/13-cleanup/`.
 
 ## H. Documentation and version control (5)
 
 * **What:** README, architecture, decisions D1-D21, deployment guide, API docs, runbook, viva notes; conventional commits on the feature branch
-  `dusttrack-eks-deployment` (direct commits; history linear). The final-audit work is on `feature/uc07-excellent-band` with a
-  pull request into `main`; `main` still holds the earlier prototype until that pull request is reviewed and merged.
+  `dusttrack-eks-deployment` (the default branch; direct commits; history linear; releases are `release(dev):` commits). `local-setup` is a local-only
+  Docker Compose version of the app; `main` still holds the earlier serverless prototype.
 * **Where:** `README.md`, `docs/`.
 
 ## I. Demonstration and viva (7)
 
 * **Demo script:** [UC07_SUBMISSION.md §5](UC07_SUBMISSION.md) and `scripts/eks/ese-demo.sh`.
-* **Viva:** [VIVA_QUESTIONS.md](VIVA_QUESTIONS.md).
+* **Viva:** [VIVA_BY_RUBRIC.md](VIVA_BY_RUBRIC.md) (by criterion, as in the evaluation sheet) and [VIVA_QUESTIONS.md](VIVA_QUESTIONS.md) (69, by topic).
 * **Demo script:** [ESE_DEMO_GUIDE.md](ESE_DEMO_GUIDE.md) (5–7 minutes, with fallback evidence per step).
 * **Individual contribution:** Parth Pathak built the EKS platform (all commits on `dusttrack-eks-deployment`): application services,
   Dockerfiles, Kubernetes manifests, 14 Terraform modules, CI/CD, security controls, monitoring, scripts, live deployment and evidence.

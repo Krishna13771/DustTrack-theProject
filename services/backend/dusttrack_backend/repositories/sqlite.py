@@ -11,6 +11,7 @@ import json
 import os
 import sqlite3
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import datetime, timezone
 
 from ..models.domain import (
@@ -200,6 +201,31 @@ class SqliteSegmentRepository:
     def count(self) -> int:
         with self.db.connect() as conn:
             return conn.execute("SELECT COUNT(*) FROM segments").fetchone()[0]
+
+    def create_with_next_id(self, s: Segment) -> Segment | None:
+        """Inserts ``s`` under the next free ``SEG-NNN`` id (``s.id`` is ignored).
+
+        Returns None if a road with the same name already exists in the same ward (case-insensitive).
+        ``BEGIN IMMEDIATE`` takes the write lock first, so two requests cannot get the same id; ``connect()``
+        commits on return and rolls back on an exception.
+        """
+        with self.db.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            duplicate = conn.execute(
+                "SELECT 1 FROM segments WHERE lower(name) = lower(?) AND lower(ward) = lower(?)", (s.name, s.ward)
+            ).fetchone()
+            if duplicate:
+                return None
+            numbers = [int(r[0][4:]) for r in conn.execute("SELECT id FROM segments WHERE id LIKE 'SEG-%'").fetchall()
+                       if r[0][4:].isdigit()]
+            created = replace(s, id=f"SEG-{max(numbers, default=0) + 1:03d}")
+            conn.execute(
+                """INSERT INTO segments (id, name, ward, road_category, length_km, latitude, longitude, coordinates, description)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (created.id, created.name, created.ward, created.road_category.value, created.length_km,
+                 created.latitude, created.longitude, json.dumps(created.coordinates), created.description),
+            )
+            return created
 
 
 class SqliteUploadRepository:

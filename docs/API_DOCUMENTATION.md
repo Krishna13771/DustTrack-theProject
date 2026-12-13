@@ -23,6 +23,7 @@ Validation errors (422) add `details: [{field, message}]`.
 | GET | `/auth/me` | any | Current user |
 | GET | `/segments` | any | List road segments with latest-inspection summary |
 | GET | `/segments/{id}` | any | Segment details |
+| POST | `/segments` | supervisor | Add a road segment for inspectors to inspect |
 | POST | `/inspections/upload-url` | inspector | Prepare an image upload |
 | PUT | `/uploads/{upload_id}` | inspector | Upload image bytes (local storage adapter) |
 | POST | `/inspections` | inspector | Submit an inspection (202, async AI) |
@@ -75,6 +76,20 @@ With `AUTH_MODE=cognito` (EKS) the same request is checked by Amazon Cognito: `a
 ```
 
 `coordinates` are GeoJSON order, `[longitude, latitude]`. For inspectors, `latest_inspection` and `inspection_count` reflect only their own inspections.
+
+### POST /segments (supervisor)
+
+Adds a road that then appears in every inspector's list. The server assigns the next `SEG-NNN` id.
+
+```json
+{ "name": "Sector 24 Link Road", "ward": "WARD-08", "road_category": "COLLECTOR", "length_km": 0.65,
+  "latitude": 28.7402, "longitude": 77.1001, "description": "Construction dust near the school gate" }
+```
+
+→ `201` with the new segment (same shape as in `GET /segments`; `coordinates` is the single point `[[77.1001, 28.7402]]`).
+`name` 3–120 characters, `ward` 1–40, `road_category` `ARTERIAL` / `COLLECTOR` / `LOCAL`, `length_km` > 0 and ≤ 100, valid latitude and
+longitude, `description` optional (≤ 500); extra spaces are collapsed. Errors: `403 FORBIDDEN` (not a supervisor), `409 SEGMENT_EXISTS`
+(same name already in that ward, ignoring case), `422 VALIDATION_ERROR`.
 
 ### POST /inspections/upload-url
 

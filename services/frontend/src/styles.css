@@ -232,3 +232,8 @@ main { flex: 1; }
   .form-row { grid-template-columns: 1fr; }
   .page-head { flex-direction: column; }
 }
+
+/* Supervisor: roads to inspect */
+.table-static tbody tr { cursor: default; }
+.row-new td { background: var(--low-bg); }
+.notice { background: var(--low-bg); color: var(--low); border-radius: 8px; padding: 10px 12px; margin: 0 0 12px; font-size: 0.88rem; }

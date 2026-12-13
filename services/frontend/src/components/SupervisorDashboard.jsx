@@ -3,6 +3,7 @@ import { api } from "../api";
 import { SEVERITIES, STATUSES, formatDate, titleCase } from "../lib/format";
 import { useInspection } from "../lib/useInspection";
 import InspectionDetail from "./InspectionDetail";
+import RoadManager from "./RoadManager";
 import { ErrorBanner, Modal, PriorityPill, SeverityBadge, SimulatedTag, Spinner, StatusBadge } from "./ui";
 
 function StatCard({ label, value, hint, tone }) {
@@ -137,8 +138,8 @@ export default function SupervisorDashboard({ user }) {
         <div>
           <h1>Supervisor dashboard</h1>
           <p className="muted">
-            Review AI visual assessments and prioritise cleaning. AI severity is an aid, not a measurement — confirm
-            before dispatching crews.
+            Add roads for inspectors, review AI visual assessments and prioritise cleaning. AI severity is an aid, not a
+            measurement — confirm before dispatching crews.
           </p>
         </div>
         <button className="btn btn-secondary" onClick={refresh} disabled={loading}>
@@ -147,6 +148,7 @@ export default function SupervisorDashboard({ user }) {
       </div>
       <ErrorBanner error={error} onDismiss={() => setError("")} />
       <StatsPanel stats={stats} />
+      <RoadManager onChanged={refresh} />
 
       <section className="card">
         <div className="card-head">

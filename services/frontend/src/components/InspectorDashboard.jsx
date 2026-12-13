@@ -39,7 +39,11 @@ function SegmentList({ segments, selectedId, onSelect, filter, setFilter }) {
             >
               <div className="segment-top">
                 <strong>{s.name}</strong>
-                <SeverityBadge severity={s.latest_inspection?.severity} />
+                {s.inspection_count === 0 ? (
+                  <span className="tag tag-warn" title="You have not inspected this road yet">To inspect</span>
+                ) : (
+                  <SeverityBadge severity={s.latest_inspection?.severity} />
+                )}
               </div>
               <div className="segment-meta">
                 <span>{s.id}</span>

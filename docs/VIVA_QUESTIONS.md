@@ -270,8 +270,9 @@ cluster; upgrades are now deliberate.
 **57. Who runs Terraform, with which permissions?**
 Today an IAM user (not root) with AdministratorAccess, from the operator's laptop; never CI. `infra/bootstrap` defines a dedicated
 role limited to the platform's services, the region and the project's name prefixes, and explicitly denies creating users or access
-keys. It passed IAM Access Analyzer and 22 policy-simulator checks; it is not applied yet, and the switch-over is documented so no
-one is locked out.
+keys. It passed IAM Access Analyzer and 22 policy-simulator checks and was applied on 2026-12-13; the GitHub "Destroy platform"
+workflow uses it (OIDC, environment `infra-destroy` only), and a read-only plan of the whole platform ran with it without errors.
+Switching day-to-day Terraform to it changes the cluster's admin access entry, so it is planned for after the demo.
 
 **58. Which Well-Architected trade-offs did you make on purpose?**
 Cost over reliability in dev: one NAT gateway, Free Tier nodes, single-replica stateful services. Simplicity over performance: CPU
