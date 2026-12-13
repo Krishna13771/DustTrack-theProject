@@ -9,11 +9,11 @@ clusterName: dusttrack-dev
 secrets:
   secretsManagerKey: dusttrack/dev/app
 image:
-  tag: sha-a589a87
+  tag: sha-e5634ed
   # Per-service rollback pins (Rollback workflow); empty = use image.tag. The next release clears them.
   frontendTag: ""
   backendTag: ""
   aiTag: ""
-changeCause: "CI push a589a87 by parth1234560"
+changeCause: "CI push e5634ed by parth1234560"
 database:
   migrateFromSqlite: true   # one-off SQLite -> RDS import (2026-12-14); set to false after it has run
