@@ -13,3 +13,8 @@ output "public_subnet_ids" {
 output "azs" {
   value = local.azs
 }
+
+output "database_subnet_ids" {
+  description = "Subnets for the DB subnet group: the private subnets plus one in every other AZ of the region"
+  value       = concat(module.vpc.private_subnets, [for s in aws_subnet.database_extra : s.id])
+}

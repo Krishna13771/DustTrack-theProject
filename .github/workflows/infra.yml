@@ -278,7 +278,11 @@ jobs:
           DEPLOY_ENABLED: ${{ vars.EKS_DEPLOY_ENABLED }}
           EXISTING: ${{ steps.status.outputs.existing }}
         run: |
-          if [ "$EXISTING" -gt 0 ]; then
+          # A create that failed half-way and was run again is an "existing" platform without any images:
+          # release the application unless the tag in Git is already in ECR.
+          TAG="$(sed -nE 's/^  tag: (.*)$/\1/p' "charts/dusttrack/values-${TF_ENV}.yaml")"
+          if [ "$EXISTING" -gt 0 ] && aws ecr describe-images --repository-name dusttrack-backend \
+               --image-ids "imageTag=$TAG" --region "$AWS_REGION" >/dev/null 2>&1; then
             echo "Existing platform updated; the application is unchanged (Argo CD keeps deploying from Git)." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi

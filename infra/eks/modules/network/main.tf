@@ -53,3 +53,17 @@ module "vpc" {
     "kubernetes.io/cluster/${var.cluster_name}" = "shared"
   }
 }
+
+# Extra private subnets for RDS only, in the Availability Zones the cluster does not use. AWS sometimes
+# has no capacity for a small Multi-AZ instance in one AZ (InvalidVPCNetworkStateFault); with every AZ
+# of the region in the DB subnet group RDS can choose two that have. No route to the internet: they stay
+# on the VPC's main route table (local traffic only). No load balancer tags, so no ALB is placed here.
+resource "aws_subnet" "database_extra" {
+  for_each = { for i, az in data.aws_availability_zones.available.names : az => i if i >= var.az_count }
+
+  vpc_id            = module.vpc.vpc_id
+  availability_zone = each.key
+  cidr_block        = cidrsubnet(var.vpc_cidr, 8, 210 + each.value) # 10.40.212.0/24, ...
+
+  tags = { Name = "${var.name}-database-${each.key}" }
+}

@@ -99,7 +99,7 @@ module "database" {
 
   name                        = local.name
   vpc_id                      = module.network.vpc_id
-  private_subnet_ids          = module.network.private_subnet_ids
+  private_subnet_ids          = module.network.database_subnet_ids
   node_security_group_id      = module.cluster.node_security_group_id
   alarm_topic_arn             = module.monitoring.alarm_topic_arn
   instance_class              = var.db_instance_class
