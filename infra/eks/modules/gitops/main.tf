@@ -96,7 +96,9 @@ resource "helm_release" "dusttrack_app" {
         syncPolicy = {
           automated   = { prune = true, selfHeal = var.self_heal }
           syncOptions = ["CreateNamespace=false", "ApplyOutOfSyncOnly=true"]
-          retry       = { limit = 5, backoff = { duration = "10s", factor = 2, maxDuration = "3m" } }
+          # refresh: retry with the newest commit. Without it, a sync that failed on the old image tag keeps
+          # retrying that old commit and never sees the new tag the pipeline has committed.
+          retry = { limit = 5, refresh = true, backoff = { duration = "10s", factor = 2, maxDuration = "3m" } }
         }
         revisionHistoryLimit = 10
       }

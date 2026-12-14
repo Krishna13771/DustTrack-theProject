@@ -45,6 +45,8 @@ for ns in kube-system amazon-cloudwatch; do
 done
 
 echo "== Secrets Manager store (External Secrets)"
+# Created by Argo CD's first sync, which may still be running on a fresh platform ("kubectl wait" fails at once on an empty list).
+until [ -n "$(kubectl -n "$NS" get secretstore -o name 2>/dev/null)" ] || [ "$(date +%s)" -ge "$deadline" ]; do sleep 5; done
 if kubectl -n "$NS" wait --for=condition=Ready secretstore --all --timeout="$(left)" >/dev/null 2>&1; then ok "SecretStore Ready"; else bad "SecretStore not Ready"; fi
 
 echo "== Database (Amazon RDS)"

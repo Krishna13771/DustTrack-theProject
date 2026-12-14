@@ -19,7 +19,7 @@ metadata:
     argocd.argoproj.io/hook-delete-policy: BeforeHookCreation   # the last run's logs stay until the next one
 spec:
   backoffLimit: 4
-  activeDeadlineSeconds: 900
+  activeDeadlineSeconds: 420   # well below the 15 min the release waits, so a bad image tag can still be replaced
   ttlSecondsAfterFinished: 86400
   template:
     metadata:
