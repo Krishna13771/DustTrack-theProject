@@ -1,4 +1,4 @@
-# DustTrack
+## DustTrack
 
 **Photo-based road-dust inspection, deployed as microservices on Amazon EKS.**
 
