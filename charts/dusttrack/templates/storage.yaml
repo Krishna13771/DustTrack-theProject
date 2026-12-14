@@ -1,9 +1,11 @@
 # Backend data.
-# - dusttrack-db: the OLD SQLite file (the database is Amazon RDS since 2026-12-14). Kept, never
-#   deleted by Argo CD, as the source of the one-off import (database.migrateFromSqlite) and a backup.
+# - dusttrack-db: the OLD SQLite file, only needed for the one-off import into Amazon RDS
+#   (database.migrateFromSqlite). Not created otherwise: no pod would use it, so it would stay
+#   Pending and Argo CD would show the app as Progressing for ever.
 # - dusttrack-uploads: inspection photos. Written by the backend, READ by the AI
 #   pods (images are passed by reference), so it must be ReadWriteMany: Amazon EFS
 #   (EFS CSI driver, "efs-sc" StorageClass; created by Terraform: infra/eks/modules/platform).
+{{- if .Values.database.migrateFromSqlite }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -21,6 +23,7 @@ spec:
   resources:
     requests: { storage: 5Gi }
 ---
+{{- end }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
