@@ -9,12 +9,12 @@ clusterName: dusttrack-dev
 secrets:
   secretsManagerKey: dusttrack/dev/app
 image:
-  tag: sha-f90540a
+  tag: sha-654ff36
   # Per-service rollback pins (Rollback workflow); empty = use image.tag. The next release clears them.
   frontendTag: ""
   backendTag: ""
   aiTag: ""
-changeCause: "CI workflow_dispatch f90540a by github-actions[bot]"
+changeCause: "CI push 654ff36 by parth1234560"
 database:
   # One-off SQLite -> RDS import. Must stay false on a new platform: the import Job needs a running
   # backend pod on its node, and the backend only starts after the Job.
